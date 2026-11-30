@@ -128,7 +128,7 @@ const sm = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
 /* ---------- 상태 ---------- */
 const S = { mode:'chain', play:true, arrows:true, add:0, phase:0, slow:false, circle:true,
-            drive:true, couple:true, t:0, t2:0, hang:0, sel:9, pk:null, snd:'d', T:1.5, dim:1, d2:2, lines:false, probe:null };
+            drive:true, couple:true, t:0, t2:0, hang:0, sel:9, pk:null, pd:0, snd:'d', T:1.5, dim:1, d2:2, lines:false, probe:null };
 const FG = '#16a34a', FP = '#7c3aed';   // 힘 화살표: 매단 용수철(초록), 연결 용수철(보라)
 const CAM0 = { string:{yaw:0,pitch:0}, water:{yaw:-0.35,pitch:0.5}, sound:{yaw:0,pitch:0}, em:{yaw:0,pitch:0},
                water2:{yaw:0,pitch:Math.PI / 2}, sound2:{yaw:0,pitch:Math.PI / 2}, em2:{yaw:0,pitch:Math.PI / 2} };   // 2차원: 위에서 내려다봄
@@ -224,7 +224,8 @@ const kcNow = () => KC;
 const KAf = () => Math.acos(clamp(1 - cwNow() ** 2 / (2 * KC), -1, 1)), CROSSf = () => (CN - 1) * KAf();
 // 위상차 슬라이더 = 합성 원이 있는 지점에서 두 파동의 위상차
 // (같은 방향: 왼쪽 끝 / 반대 방향: 오른쪽 끝 — 파동 1이 건너와 늦어진 위상 기준)
-const phB = () => S.phase - (S.add === 2 ? CROSSf() : 0);
+// 파동 2의 위상 = 파원의 위상차(슬라이더) + 경로차(용수철 구슬·같은 방향에서 원을 옮긴 만큼, λ/4 = 90°)
+const phB = () => S.phase - (S.add === 2 ? CROSSf() : 0) + (S.mode === 'chain' && S.add === 1 ? S.pd * Math.PI / 2 : 0);
 function demodB(){
   const m = bMix(), a = demodVec(dmBs), b = demodVec(dmBc);
   return [m[0] * a[0] + m[1] * b[0], m[0] * a[1] + m[1] * b[1]];
@@ -1039,9 +1040,12 @@ function draw(){
       if (S.add === 1){
         // 같은 방향: 파동 2는 '경로차 0'일 때의 모습 그대로, 원과 함께 경로차만큼 통째로 옮겨 그린다
         // (위의 합친 파동은 각 구슬 자리에서 옮겨진 파동의 값을 더한 것)
-        const B0 = Array.from(chBs.y.slice(0, CN)), off = S.phase / (2 * Math.PI) * (2 * Math.PI / KAf()) * geom(st[1]).gap;
-        const s2 = { side:'L', comps:[[...driverVec(chBs, 0), col2]], drag:true, off };
-        const kb0 = i => [chBs.v[i] / w, chBs.y[i], col2];
+        // 경로차를 뺀 파동 2 (파원의 위상차만 반영) → 원과 함께 경로차만큼 옮겨 그린다
+        const cp = Math.cos(S.phase), sp = Math.sin(S.phase);
+        const B0 = Array.from({ length:CN }, (_, i) => cp * chBs.y[i] + sp * chBc.y[i]);
+        const off = S.pd / 4 * (2 * Math.PI / KAf()) * geom(st[1]).gap;
+        const s2 = { side:'L', comps:[[...driverVec(chBs, S.phase), col2]], drag:true, off };
+        const kb0 = i => [(cp * chBs.v[i] + sp * chBc.v[i]) / w, B0[i], col2];
         subPair(st, me, (vp, n) => n === 1
           ? drawChain(gs, vp, A, 1, [{ side:'L', comps:[pa(0)] }], false, i => [ka(i)])
           : drawChain(gs, { ...vp, x:vp.x + off, ml:vp.ml, mr:vp.mr }, B0, 2, [s2], false, kb0));
@@ -1066,8 +1070,7 @@ function draw(){
     const ly2 = (cs.H / 2 + 28) * (1 - me) + 10 * me;
     label(gs, '파동 2', 18 + 58 * me, ly2, PAL[2].line);   // 칸 사이의 합치기 버튼 아래
     if (S.mode === 'chain' && S.add === 1){
-      const deg = Math.round(S.phase * 180 / Math.PI), q = deg / 90;
-      if (deg % 90 === 0 && q) label(gs, '경로차 ' + ['', 'λ/4', 'λ/2', '3λ/4', 'λ'][q], 18 + 58 * me + 52, ly2, '#8a8a8e');
+      if (S.pd) label(gs, '경로차 ' + ['', 'λ/4', 'λ/2', '3λ/4', 'λ'][S.pd], 18 + 58 * me + 52, ly2, '#8a8a8e');
     }
   }
   // '원래대로' 버튼: 드래그로 시점을 바꾼 뒤에만 나타난다
@@ -1101,14 +1104,9 @@ function frame(now){
 function pos(e, c){ const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function hideHint(){ hintSeen[is2D() ? '2d' : S.mode] = true; $('#hint').style.opacity = 0; }
 
-// 파동 2의 원을 x축으로 끌기: 원래 자리에서 떨어진 거리를 λ/4씩 끊어 경로차(= 위상차 90°씩)로 바꾼다
-function setPhaseDeg(d){
-  d = clamp(Math.round(d), 0, 360);
-  const el = $('#phase'); el.value = d; el.dispatchEvent(new Event('input'));
-}
+// 파동 2의 원을 x축으로 끌기: 원래 자리에서 떨어진 거리를 λ/4씩 끊어 경로차로 둔다 (위상차 슬라이더와 따로)
 function shiftFromPtr(h, px){
-  const n = clamp(Math.round((px - pdrag.dx - h.x0) / (h.lamPx / 4)), 0, 4);
-  setPhaseDeg(n * 90);
+  S.pd = clamp(Math.round((px - pdrag.dx - h.x0) / (h.lamPx / 4)), 0, 4);
 }
 function down(e, c){
   if (S.mode === 'chain'){
@@ -1197,7 +1195,7 @@ function updateUI(){
 
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   if (S.mode === b.dataset.mode) return;
-  S.mode = b.dataset.mode; S.probe = null; S.pk = null; camTo = null; mergeReset(); resetAll(); updateUI();
+  S.mode = b.dataset.mode; S.probe = null; S.pk = null; S.pd = 0; camTo = null; mergeReset(); resetAll(); updateUI();
 });
 function togglePlay(){ S.play = !S.play; S.paused = false; if (!S.play) resetAll(); updateUI(); }
 $('#pause').onclick = () => { if (S.play){ S.paused = !S.paused; updateUI(); } };
@@ -1213,7 +1211,7 @@ $('#flat').onclick = () => {
 $('#merge').onclick = () => { if (S.add) mergeTo(MG.to ? 0 : 1); };
 document.querySelectorAll('#add button').forEach(b => b.onclick = () => {
   const v = +b.dataset.v; if (v === S.add) return;
-  S.add = v; S.t2 = S.t; mergeReset();
+  S.add = v; S.t2 = S.t; S.pd = 0; mergeReset();
   for (const c of [chBs, chBc]){ c.y.fill(0); c.v.fill(0); c.t0 = cT; }
   dmBs = mkDM(); dmBc = mkDM();
   updateUI();
