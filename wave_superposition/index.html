@@ -630,8 +630,24 @@ function geom(vp){
 }
 // 파원 옆의 원운동: comps = [[x, y, color], ...] (진폭 단위)
 function drawSource(c, vp, G, X, src){
-  const left = src.side === 'L', cx = left ? vp.x + G.ml / 2 : vp.x + vp.w - G.mr / 2, cy = G.eq;
+  const left = src.side === 'L', cy = G.eq;
+  let cx = left ? vp.x + G.ml / 2 : vp.x + vp.w - G.mr / 2;
   const R = CA * G.ds, bx = X(left ? 0 : CN - 1), list = src.comps;
+  if (src.drag){
+    // 파동 2의 원: x축으로 끌어 옮긴 거리 = 경로차 (λ/4씩). 원래 자리는 점선 원으로 남긴다.
+    const lamPx = 2 * Math.PI / KAf() * G.gap, off = (S.phase / (2 * Math.PI)) * lamPx, x0 = cx;
+    cx += off;
+    c.setLineDash([3, 4]); c.strokeStyle = '#d4d4d8'; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(x0, cy, R, 0, 7); c.stroke(); c.setLineDash([]);
+    if (off > 2){
+      const yb = cy + R + 12;
+      c.strokeStyle = PAL[2].line; c.lineWidth = 1.5;
+      line(c, [x0, yb - 4], [x0, yb + 4]); line(c, [cx, yb - 4], [cx, yb + 4]);
+      arrow(c, [x0, yb], [cx, yb], PAL[2].line, 1.5, false, 6);
+    }
+    c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(cx, cy, R + 4, 0, 7); c.fill();
+    dragHit.push({ c, cx, cy, R, x0, lamPx });
+  }
   c.strokeStyle = '#ececef'; c.lineWidth = 1;
   line(c, [cx - R - 8, cy], [cx + R + 8, cy]); line(c, [cx, cy - R - 8], [cx, cy + R + 8]);
   c.strokeStyle = '#bdbdc3'; c.lineWidth = 1.5;
@@ -657,13 +673,6 @@ function drawSource(c, vp, G, X, src){
     arrow(c, [cx, cy], tip, list[0][2], 3, true, 11);
   }
   c.fillStyle = '#1d1d1f'; c.beginPath(); c.arc(cx, cy, 2.5, 0, 7); c.fill();
-  if (src.drag){
-    // 파동 2의 위상자: 끝을 잡고 돌리면 λ/4(90°)씩 옮겨진다
-    const k = list.findIndex(q => q[2] === PAL[2].line), h = pt(list[k]);
-    c.strokeStyle = PAL[2].line; c.lineWidth = 2; c.fillStyle = '#fff';
-    c.beginPath(); c.arc(h[0], h[1], 6, 0, 7); c.fill(); c.stroke();
-    dragHit.push({ c, cx, cy, R });
-  }
   if (src.noProj) return;
   c.setLineDash([4, 4]); c.strokeStyle = '#8e8e93'; c.lineWidth = 1.2;
   line(c, tip, [bx, tip[1]]); c.setLineDash([]);
@@ -1018,7 +1027,7 @@ function draw(){
     const pa = () => aSrc, pb = i => (S.add === 2 && i === 0) ? bFar : bSrc;
     const src = S.add === 2
       ? [{ side:'R', comps:[aFar, bSrc] }]
-      : [{ side:'L', comps: S.add ? [aSrc, bSrc] : [aSrc], drag:S.add === 1 }];
+      : [{ side:'L', comps: S.add ? [aSrc, bSrc] : [aSrc] }];
     // 고른 구슬의 위상자: 각 파동이 그 구슬에서 만드는 회전 벡터 (가로 = v/ω, 세로 = y)
     const ka = i => [chA.v[i] / w, chA.y[i], col1];
     const kb = i => { const j = S.add === 2 ? CN - 1 - i : i, m = bMix();
@@ -1046,8 +1055,8 @@ function draw(){
     const ly2 = (cs.H / 2 + 28) * (1 - me) + 10 * me;
     label(gs, '파동 2', 18 + 58 * me, ly2, PAL[2].line);   // 칸 사이의 합치기 버튼 아래
     if (S.mode === 'chain' && S.add === 1){
-      const q = Math.round(((S.phase * 180 / Math.PI) % 360) / 90) % 4, deg = Math.round(S.phase * 180 / Math.PI) % 360;
-      if (deg % 90 === 0 && q) label(gs, '경로차 ' + ['', 'λ/4', 'λ/2', '3λ/4'][q], 18 + 58 * me + 52, ly2, '#8a8a8e');
+      const deg = Math.round(S.phase * 180 / Math.PI), q = deg / 90;
+      if (deg % 90 === 0 && q) label(gs, '경로차 ' + ['', 'λ/4', 'λ/2', '3λ/4', 'λ'][q], 18 + 58 * me + 52, ly2, '#8a8a8e');
     }
   }
   // '원래대로' 버튼: 드래그로 시점을 바꾼 뒤에만 나타난다
@@ -1081,27 +1090,21 @@ function frame(now){
 function pos(e, c){ const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function hideHint(){ hintSeen[is2D() ? '2d' : S.mode] = true; $('#hint').style.opacity = 0; }
 
-// 파동 2 위상자 돌리기: 잡은 각도에서 돌린 만큼을 90°씩 끊어 위상차(= 경로차 λ/4씩)로 바꾼다
+// 파동 2의 원을 x축으로 끌기: 원래 자리에서 떨어진 거리를 λ/4씩 끊어 경로차(= 위상차 90°씩)로 바꾼다
 function setPhaseDeg(d){
-  d = ((Math.round(d) % 360) + 360) % 360;
+  d = clamp(Math.round(d), 0, 360);
   const el = $('#phase'); el.value = d; el.dispatchEvent(new Event('input'));
 }
-const ptrAng = (h, mx, my) => Math.atan2(-(my - h.cy), mx - h.cx);
-// 손가락 방향과 파동 1(파랑) 화살표 사이 각도를 90°로 끊은 값이 위상차 → 주황 화살표가 그 방향을 가리킴
-function phaseFromPtr(h, px, py){
-  if (Math.hypot(px - h.cx, py - h.cy) < 4) return;
-  const blue = drvPh;   // 파동 1 파원의 위상 (화살표 각도)
-  const d = (ptrAng(h, px, py) - blue) * 180 / Math.PI;
-  setPhaseDeg(Math.round(d / 90) * 90);
+function shiftFromPtr(h, px){
+  const n = clamp(Math.round((px - pdrag.dx - h.x0) / (h.lamPx / 4)), 0, 4);
+  setPhaseDeg(n * 90);
 }
 function down(e, c){
   if (S.mode === 'chain'){
     const [px, py] = pos(e, c);
-    const h = dragHit.find(o => o.c === (c === cv ? g : gs) && Math.hypot(px - o.cx, py - o.cy) < o.R + 14);
+    const h = dragHit.find(o => o.c === (c === cv ? g : gs) && Math.hypot(px - o.cx, py - o.cy) < o.R + 10);
     if (h){
-      // 돌리는 동안은 잠깐 멈춰서, 주황 화살표가 손을 따라 90°씩 끊어 움직이게 한다
-      pdrag = { h, paused:!!S.paused }; S.paused = true;
-      phaseFromPtr(h, px, py);
+      pdrag = { h, dx:px - h.cx };   // 잡은 점과 원 중심의 차이를 유지
       c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; return;
     }
     if (c !== cv || !chainHit) return;
@@ -1116,9 +1119,9 @@ function down(e, c){
 function move(e, c){
   if (S.mode === 'chain' && !pdrag){
     const [px, py] = pos(e, c), ctx = c === cv ? g : gs;
-    c.style.cursor = dragHit.some(o => o.c === ctx && Math.hypot(px - o.cx, py - o.cy) < o.R + 14) ? 'grab' : 'default';
+    c.style.cursor = dragHit.some(o => o.c === ctx && Math.hypot(px - o.cx, py - o.cy) < o.R + 10) ? 'ew-resize' : 'default';
   }
-  if (pdrag){ const [px, py] = pos(e, c); phaseFromPtr(pdrag.h, px, py); return; }
+  if (pdrag){ const [px] = pos(e, c); shiftFromPtr(pdrag.h, px); return; }
   if (!rot) return;
   if (!rot.moved){
     if (Math.hypot(e.clientX - rot.x0, e.clientY - rot.y0) < 5) return;   // 작은 움직임은 '클릭'
@@ -1131,7 +1134,7 @@ function move(e, c){
   rot.x = e.clientX; rot.y = e.clientY; hideHint();
 }
 function up(e, c){
-  if (pdrag){ S.paused = pdrag.paused; pdrag = null; c.style.cursor = 'grab'; updateUI(); return; }
+  if (pdrag){ pdrag = null; c.style.cursor = 'ew-resize'; return; }
   if (rot && !rot.moved && is2D() && c === cv && plane2D){
     const [mx, my] = pos(e, c), q = plane2D.inv(mx, my);
     S.probe = q && inDisk(q[0], q[1]) ? { x:q[0], z:q[1] } : null;
@@ -1143,7 +1146,7 @@ for (const c of [cv, cs]){
   c.addEventListener('pointerdown', e => down(e, c));
   c.addEventListener('pointermove', e => move(e, c));
   c.addEventListener('pointerup', e => up(e, c));
-  c.addEventListener('pointercancel', e => { rot = null; if (pdrag){ S.paused = pdrag.paused; pdrag = null; } });
+  c.addEventListener('pointercancel', e => { rot = null; pdrag = null; });
 }
 
 /* ---------- 버튼 ---------- */
