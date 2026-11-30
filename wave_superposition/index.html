@@ -635,8 +635,8 @@ function drawSource(c, vp, G, X, src){
   const R = CA * G.ds, bx = X(left ? 0 : CN - 1), list = src.comps;
   if (src.drag){
     // 파동 2의 원: x축으로 끌어 옮긴 거리 = 경로차 (λ/4씩). 원래 자리는 점선 원으로 남긴다.
-    const lamPx = 2 * Math.PI / KAf() * G.gap, off = (S.phase / (2 * Math.PI)) * lamPx, x0 = cx;
-    cx += off;
+    // 원과 사슬은 이미 off만큼 옮겨진 자리에 그려진다 → 원래 자리 x0 = cx − off
+    const lamPx = 2 * Math.PI / KAf() * G.gap, off = src.off || 0, x0 = cx - off;
     c.setLineDash([3, 4]); c.strokeStyle = '#d4d4d8'; c.lineWidth = 1.2;
     c.beginPath(); c.arc(x0, cy, R, 0, 7); c.stroke(); c.setLineDash([]);
     if (off > 2){
@@ -1036,10 +1036,21 @@ function draw(){
     drawChain(g, mv, T, 0, src, true, i => S.add ? [ka(i), kb(i)] : [ka(i)]);
     if (sub){
       st.forEach(v => { v.ml = MG.ml; v.mr = MG.mr; });
-      const s2 = S.add === 2 ? { side:'R', comps:[pb(CN - 1)] } : { side:'L', comps:[pb(0)], drag:true };
-      subPair(st, me, (vp, n) => n === 1
-        ? drawChain(gs, vp, A, 1, [{ side:'L', comps:[pa(0)] }], false, i => [ka(i)])
-        : drawChain(gs, vp, B, 2, [s2], false, i => [kb(i)]));
+      if (S.add === 1){
+        // 같은 방향: 파동 2는 '경로차 0'일 때의 모습 그대로, 원과 함께 경로차만큼 통째로 옮겨 그린다
+        // (위의 합친 파동은 각 구슬 자리에서 옮겨진 파동의 값을 더한 것)
+        const B0 = Array.from(chBs.y.slice(0, CN)), off = S.phase / (2 * Math.PI) * (2 * Math.PI / KAf()) * geom(st[1]).gap;
+        const s2 = { side:'L', comps:[[...driverVec(chBs, 0), col2]], drag:true, off };
+        const kb0 = i => [chBs.v[i] / w, chBs.y[i], col2];
+        subPair(st, me, (vp, n) => n === 1
+          ? drawChain(gs, vp, A, 1, [{ side:'L', comps:[pa(0)] }], false, i => [ka(i)])
+          : drawChain(gs, { ...vp, x:vp.x + off, ml:vp.ml, mr:vp.mr }, B0, 2, [s2], false, kb0));
+      } else {
+        const s2 = { side:'R', comps:[pb(CN - 1)] };
+        subPair(st, me, (vp, n) => n === 1
+          ? drawChain(gs, vp, A, 1, [{ side:'L', comps:[pa(0)] }], false, i => [ka(i)])
+          : drawChain(gs, vp, B, 2, [s2], false, i => [kb(i)]));
+      }
     }
   } else {
     const comps = S.add ? [1, 2] : [1];
