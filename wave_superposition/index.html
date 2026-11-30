@@ -645,6 +645,10 @@ function drawSource(c, vp, G, X, src){
       c.strokeStyle = PAL[2].line; c.lineWidth = 1.5;
       line(c, [x0, yb - 4], [x0, yb + 4]); line(c, [cx, yb - 4], [cx, yb + 4]);
       arrow(c, [x0, yb], [cx, yb], PAL[2].line, 1.5, false, 6);
+      // 경로차 구간에 들어가는 파동 (점선): λ/4마다 마루·마디·골이 어디까지 오는지 보인다
+      const amp = Math.min(12, R * 0.55), pts = [];
+      for (let k = 0; k <= 60; k++){ const x = x0 + (cx - x0) * k / 60; pts.push([x, yb - amp * Math.sin(2 * Math.PI * (x - x0) / lamPx)]); }
+      c.setLineDash([4, 3]); c.strokeStyle = PAL[2].line; c.lineWidth = 1.6; poly(c, pts); c.setLineDash([]);
     }
     c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(cx, cy, R + 4, 0, 7); c.fill();
     dragHit.push({ c, cx, cy, R, x0, lamPx });
