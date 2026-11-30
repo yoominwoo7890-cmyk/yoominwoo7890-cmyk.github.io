@@ -194,7 +194,7 @@ function stepCh(ch, h, driven, ph){
   }
   for (let i = 0; i < CM; i++) y[i] += v[i] * h;
   if (driven){
-    const e = sm((cT - ch.t0) / 3);
+    const e = sm((cT - ch.t0) / 1.0);
     y[0] = CA * e * Math.sin(drvPh + ph);
     v[0] = CA * e * cwNow() * Math.cos(drvPh + ph);
   }
@@ -231,7 +231,7 @@ function demodB(){
   return [m[0] * a[0] + m[1] * b[0], m[0] * a[1] + m[1] * b[1]];
 }
 function driverVec(ch, ph){
-  const e = sm((cT - ch.t0) / 3), th = drvPh + ph;
+  const e = sm((cT - ch.t0) / 1.0), th = drvPh + ph;
   return [CA * e * Math.cos(th), CA * e * Math.sin(th)];
 }
 function stepChains(dt){
