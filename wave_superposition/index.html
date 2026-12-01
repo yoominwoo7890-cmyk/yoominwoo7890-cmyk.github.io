@@ -167,9 +167,10 @@ function setSrcFreq(){
 /* 줄 위의 두 파원 (S.add === 3): 각 파원에서 양쪽으로 파동이 나간다. 줄은 끝없이 길어 반사가 없다.
    파원 1은 고정, 파원 2는 끌어서 λ/4 단위로 옮긴다 (거리 = S.sn · λ/4). 두 파원의 진동수는 같다.
    켜고 끌 때는 그 시각에 파원에서 나간 부분부터 생기거나 사라진다. */
-const SRC1X = -1.5;
-const srcN = () => clamp(S.sn, 1, Math.floor((L - 1 - SRC1X) / (lam() / 4)));
-const srcX3 = n => n === 1 ? SRC1X : SRC1X + srcN() * lam() / 4;
+// 두 파원의 가운데는 x = 0에 고정, 파원은 ±거리/2
+const srcNmax = () => Math.max(1, Math.floor(2 * (L - 1) / (lam() / 4)));
+const srcN = () => clamp(S.sn, 1, srcNmax());
+const srcX3 = n => (n === 1 ? -0.5 : 0.5) * srcN() * lam() / 4;
 let SON = [[[0, Infinity]], [[0, Infinity]]];   // 파원마다 켜져 있던 시간 구간 [켠 시각, 끈 시각]
 function srcEnv(n, tau){
   let e = 0;
@@ -1192,7 +1193,9 @@ function down(e, c){
   if (c === cv && srcHit && Math.abs(srcHit.ux) > 4){
     const [px, py] = pos(e, c);
     if (onSrcHandle(px, py)){
-      sdrag = { dx:px - srcHit.x, x0:srcHit.x - srcN() * lam() / 4 * srcHit.ux, q:lam() / 4 * srcHit.ux };
+      // 파원 2를 잡으면 손이 파원 2를 따라가고(거리 = 가운데에서 떨어진 거리의 2배), 막대를 잡으면 끈 거리만큼 거리가 바뀐다
+      const onBar = !(Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120);
+      sdrag = { bar:onBar, px0:px, n0:srcN(), dx:px - srcHit.x, cx:srcHit.x - srcN() * lam() / 8 * srcHit.ux, q:lam() / 4 * srcHit.ux };
       c.setPointerCapture(e.pointerId); c.style.cursor = 'ew-resize'; hideHint(); return;
     }
   }
@@ -1214,8 +1217,9 @@ function move(e, c){
   }
   if (pdrag){ const [px] = pos(e, c); shiftFromPtr(pdrag.h, px); return; }
   if (sdrag){
-    const [px] = pos(e, c), mx = Math.floor((L - 1 - SRC1X) / (lam() / 4));
-    S.sn = clamp(Math.round((px - sdrag.dx - sdrag.x0) / sdrag.q), 1, mx); return;
+    const [px] = pos(e, c);
+    const n = sdrag.bar ? sdrag.n0 + (px - sdrag.px0) / sdrag.q : 2 * (px - sdrag.dx - sdrag.cx) / sdrag.q;
+    S.sn = clamp(Math.round(n), 1, srcNmax()); return;
   }
   if (!rot && c === cv && srcHit){
     const [px, py] = pos(e, c);
