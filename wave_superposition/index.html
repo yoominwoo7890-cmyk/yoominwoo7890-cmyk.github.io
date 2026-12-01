@@ -1195,6 +1195,7 @@ function down(e, c){
       c.setPointerCapture(e.pointerId); c.style.cursor = 'ew-resize'; hideHint(); return;
     }
   }
+  if (S.mode === 'string' && S.add === 3) return;   // 두 파원: 드래그로 돌리지 않음
   rot = { x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, moved:false };
   c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing';
 }
@@ -1211,7 +1212,7 @@ function move(e, c){
   }
   if (!rot && c === cv && srcHit){
     const [px, py] = pos(e, c);
-    c.style.cursor = Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120 ? 'ew-resize' : 'grab';
+    c.style.cursor = Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120 ? 'ew-resize' : 'default';
   }
   if (!rot) return;
   if (!rot.moved){
@@ -1226,7 +1227,7 @@ function move(e, c){
 }
 function up(e, c){
   if (pdrag){ pdrag = null; c.style.cursor = 'ew-resize'; return; }
-  if (sdrag){ sdrag = null; return; }
+  if (sdrag){ sdrag = null; c.style.cursor = 'default'; return; }
   if (rot && !rot.moved && is2D() && c === cv && plane2D){
     const [mx, my] = pos(e, c), q = plane2D.inv(mx, my);
     S.probe = q && inDisk(q[0], q[1]) ? { x:q[0], z:q[1] } : null;
@@ -1273,7 +1274,7 @@ function updateUI(){
   showFreq();
   $('#subWrap').style.display = subOn() ? 'block' : 'none';
   $('#mainWrap').classList.toggle('chainmode', S.mode === 'chain');
-  cv.style.cursor = cs.style.cursor = S.mode === 'chain' ? 'default' : (two ? 'crosshair' : 'grab');
+  cv.style.cursor = cs.style.cursor = S.mode === 'chain' || (S.mode === 'string' && S.add === 3) ? 'default' : (two ? 'crosshair' : 'grab');
   const h = $('#hint'), hk = hintKey();
   h.textContent = S.mode === 'chain' ? '구슬을 누르면 그 구슬의 위상자가 보여요' : two ? '한 점을 누르면 두 파동을 비교해요'
     : S.add === 3 ? '파원2를 좌우로 끌어 거리를 바꿔요' : '드래그하면 돌아가요';
@@ -1302,7 +1303,7 @@ document.querySelectorAll('#add button').forEach(b => b.onclick = () => {
   const v = +b.dataset.v; if (v === S.add) return;
   const two = v === 3 || S.add === 3;   // 두 파원 모드로 들어가거나 나올 때는 처음부터 다시
   S.add = v; S.t2 = S.t; S.pd = 0; mergeReset();
-  if (two){ S.son = [true, true]; resetAll(); }
+  if (two){ S.son = [true, true]; Object.assign(cam.string, CAM0.string); camTo = null; resetAll(); }
   for (const c of [chBs, chBc]){ c.y.fill(0); c.v.fill(0); c.t0 = cT; }
   dmBs = mkDM(); dmBc = mkDM();
   updateUI();
