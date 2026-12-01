@@ -32,6 +32,8 @@ footer{display:flex;align-items:center;gap:6px;padding:12px 18px 16px;flex-wrap:
 .btn.icon{width:38px;padding:0;font-size:15px}
 .btn.off{opacity:.35;pointer-events:none}
 .seg{display:flex;border:1px solid var(--line);border-radius:19px;overflow:hidden}
+.btn .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:0}
+.btn.on .dot{box-shadow:0 0 0 2px #fff}
 #dim{margin-left:14px}
 .seg button{height:36px;border:none;background:#fff;padding:0 14px;font:inherit;font-size:15px;cursor:pointer;color:var(--ink)}
 .seg button+button{border-left:1px solid var(--line)}
@@ -97,7 +99,10 @@ input[type=range]{width:90px;accent-color:#1d1d1f}
     <button class="on" data-v="0">파동 1개</button>
     <button data-v="1">+ 같은 방향</button>
     <button data-v="2">+ 반대 방향</button>
+    <button data-v="3" class="string-only">두 파원</button>
   </div>
+  <button class="btn src-only" id="src1"><i class="dot" style="background:#2f6fd6"></i>파원 1</button>
+  <button class="btn src-only" id="src2"><i class="dot" style="background:#e8890c"></i>파원 2</button>
   <div class="phase" id="phaseBox">
     <label class="phase-sl">위상차
       <input type="range" id="phase" min="0" max="360" step="15" value="0"><b id="phaseVal">0°</b>
@@ -128,7 +133,7 @@ const sm = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
 /* ---------- 상태 ---------- */
 const S = { mode:'chain', play:true, arrows:true, add:0, phase:0, slow:false, circle:true,
-            drive:true, couple:true, t:0, t2:0, hang:0, sel:9, pk:null, pd:0, snd:'d', T:1.5, dim:1, d2:2, lines:false, probe:null };
+            drive:true, couple:true, t:0, t2:0, hang:0, sel:9, pk:null, pd:0, sn:4, son:[true, true], snd:'d', T:1.5, dim:1, d2:2, lines:false, probe:null };
 const FG = '#16a34a', FP = '#7c3aed';   // 힘 화살표: 매단 용수철(초록), 연결 용수철(보라)
 const CAM0 = { string:{yaw:0,pitch:0}, water:{yaw:-0.35,pitch:0.5}, sound:{yaw:0,pitch:0}, em:{yaw:0,pitch:0},
                water2:{yaw:0,pitch:Math.PI / 2}, sound2:{yaw:0,pitch:Math.PI / 2}, em2:{yaw:0,pitch:Math.PI / 2} };   // 2차원: 위에서 내려다봄
@@ -159,8 +164,30 @@ function setSrcFreq(){
   FH.push({ t:S.t, th:srcPhase(S.t), w:omNow() });
   while (FH.length > 1 && FH[1].t < S.t - 2 * L / V - 2) FH.shift();   // 이미 관을 빠져나간 기록은 버림
 }
+/* 줄 위의 두 파원 (S.add === 3): 각 파원에서 양쪽으로 파동이 나간다. 줄은 끝없이 길어 반사가 없다.
+   파원 1은 고정, 파원 2는 끌어서 λ/4 단위로 옮긴다 (거리 = S.sn · λ/4). 두 파원의 진동수는 같다.
+   켜고 끌 때는 그 시각에 파원에서 나간 부분부터 생기거나 사라진다. */
+const SRC1X = -1.5;
+const srcN = () => clamp(S.sn, 1, Math.floor((L - 1 - SRC1X) / (lam() / 4)));
+const srcX3 = n => n === 1 ? SRC1X : SRC1X + srcN() * lam() / 4;
+let SON = [[[0, Infinity]], [[0, Infinity]]];   // 파원마다 켜져 있던 시간 구간 [켠 시각, 끈 시각]
+function srcEnv(n, tau){
+  let e = 0;
+  for (const [a, b] of SON[n - 1]) e += sm((tau - a) / 0.4) * (b === Infinity ? 1 : 1 - sm((tau - b) / 0.4));
+  return e;
+}
+function toggleSrc(n){
+  const k = n - 1, iv = SON[k];
+  S.son[k] = !S.son[k];
+  if (S.son[k]) iv.push([S.t, Infinity]); else if (iv.length) iv[iv.length - 1][1] = S.t;
+  while (iv.length > 1 && iv[0][1] < S.t - 2 * L / V - 2) iv.shift();   // 줄을 이미 빠져나간 구간은 버림
+}
 function comp(n, x){
   const t = S.t;
+  if (S.add === 3){
+    const d = Math.abs(x - srcX3(n)), tau = t - d / V;
+    return AMP * srcEnv(n, tau) * Math.sin(srcPhase(tau) + (n === 2 ? S.phase : 0));
+  }
   if (n === 1){
     const d = x + L;
     return AMP * sm((V * t - d) / 0.8) * Math.sin(srcPhase(t - d / V));
@@ -793,8 +820,17 @@ function drawChain(c, vp, Y, style, SRC, FORCE, PK){
 }
 
 /* ---------- 줄 파동 ---------- */
+let srcHit = null;   // 파원 2 손잡이 (화면 좌표)
+const quarter = n => { const g = (a, b) => b ? g(b, a % b) : a, k = g(n, 4), p = n / k, q = 4 / k;
+  return (p === 1 ? '' : p) + 'λ' + (q === 1 ? '' : '/' + q); };
 function drawString(c, vp, s, comps, style){
   const P = projector(vp, s, cam.string), col = PAL[style].line;
+  const two = S.add === 3, cm = cam.string, flat = Math.abs(cm.yaw) < 0.01 && Math.abs(cm.pitch) < 0.01;
+  if (two && style === 0 && flat){
+    // 두 파원 사이를 옅게 칠해 '사이(정상파)'와 '바깥(진행파)'을 나눠 보인다
+    const a = P(srcX3(1), 2 * AMP + 0.1, 0), b = P(srcX3(2), -2 * AMP - 0.1, 0);
+    c.fillStyle = '#f5f5f7'; c.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+  }
   c.setLineDash([4, 5]); c.strokeStyle = '#d4d4d8'; c.lineWidth = 1;
   line(c, P(-L, 0, 0), P(L, 0, 0)); c.setLineDash([]);
   const pts = [];
@@ -806,6 +842,31 @@ function drawString(c, vp, s, comps, style){
       c.fillStyle = '#c4c4c9'; c.beginPath(); c.arc(b[0], b[1], 1.6, 0, 7); c.fill();
       arrow(c, b, P(x, sumF(comps, x), 0), RED, 1.8);
     }
+  }
+  if (two) drawStringSources(c, P, comps, style, s);
+}
+function drawStringSources(c, P, comps, style, s){
+  const main = style === 0, top = (main ? 2 : 1) * AMP + 0.35;
+  for (const n of [1, 2]){
+    if (!comps.includes(n)) continue;
+    const xs = srcX3(n), col = PAL[n].line, on = S.son[n - 1];
+    const p = P(xs, sumF(comps, xs), 0), lb = P(xs, top, 0), base = P(xs, 0, 0);
+    c.globalAlpha = on ? 1 : 0.35;
+    if (main){
+      c.setLineDash([2, 4]); c.strokeStyle = col; c.lineWidth = 1; line(c, [lb[0], lb[1] + 6], base); c.setLineDash([]);
+      c.textAlign = 'center'; label(c, '파원' + n, lb[0], lb[1] - 14, col); c.textAlign = 'left';
+    }
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(p[0], p[1], 8, 0, 7); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], 6, 0, 7); c.fill();
+    c.globalAlpha = 1;
+    if (main && n === 2 && c === g) srcHit = { x:base[0], y:base[1], ux:P(xs + 1, 0, 0)[0] - base[0] };
+  }
+  if (main){
+    // 두 파원 사이 거리
+    const y = -(2 * AMP + 0.3), a = P(srcX3(1), y, 0), b = P(srcX3(2), y, 0);
+    c.strokeStyle = '#8e8e93'; c.lineWidth = 1.3;
+    line(c, [a[0], a[1] - 5], [a[0], a[1] + 5]); line(c, [b[0], b[1] - 5], [b[0], b[1] + 5]); line(c, a, b);
+    c.textAlign = 'center'; label(c, quarter(srcN()), (a[0] + b[0]) / 2, a[1] + 8, '#1d1d1f'); c.textAlign = 'left';
   }
 }
 
@@ -1009,7 +1070,7 @@ function subPair(st, me, fn){
 }
 function clipped(vp, fn){ gs.save(); gs.beginPath(); gs.rect(vp.x, vp.y, vp.w, vp.h); gs.clip(); fn(); gs.restore(); }
 function draw(){
-  dragHit = [];
+  dragHit = []; srcHit = null;
   const mv = mainVp(); g.clearRect(0, 0, mv.w, mv.h);
   if (!(mv.w > 40 && mv.h > 40)) return;
   const sub = subOn() && cs.W > 40 && cs.H > 40; let st = null;
@@ -1106,7 +1167,8 @@ function frame(now){
 
 /* ---------- 입력 ---------- */
 function pos(e, c){ const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
-function hideHint(){ hintSeen[is2D() ? '2d' : S.mode] = true; $('#hint').style.opacity = 0; }
+const hintKey = () => is2D() ? '2d' : S.add === 3 && S.mode === 'string' ? 'src' : S.mode;
+function hideHint(){ hintSeen[hintKey()] = true; $('#hint').style.opacity = 0; }
 
 // 파동 2의 원을 x축으로 끌기: 원래 자리에서 떨어진 거리를 λ/4씩 끊어 경로차로 둔다 (위상차 슬라이더와 따로)
 function shiftFromPtr(h, px){
@@ -1126,15 +1188,31 @@ function down(e, c){
     if (best >= 0){ S.pk = S.pk === best ? null : best; hideHint(); }
     return;
   }
+  if (c === cv && srcHit && Math.abs(srcHit.ux) > 4){
+    const [px, py] = pos(e, c);
+    if (Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120){
+      sdrag = { dx:px - srcHit.x, x0:srcHit.x - srcN() * lam() / 4 * srcHit.ux, q:lam() / 4 * srcHit.ux };
+      c.setPointerCapture(e.pointerId); c.style.cursor = 'ew-resize'; hideHint(); return;
+    }
+  }
   rot = { x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY, moved:false };
   c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing';
 }
+let sdrag = null;
 function move(e, c){
   if (S.mode === 'chain' && !pdrag){
     const [px, py] = pos(e, c), ctx = c === cv ? g : gs;
     c.style.cursor = dragHit.some(o => o.c === ctx && Math.hypot(px - o.cx, py - o.cy) < o.R + 10) ? 'ew-resize' : 'default';
   }
   if (pdrag){ const [px] = pos(e, c); shiftFromPtr(pdrag.h, px); return; }
+  if (sdrag){
+    const [px] = pos(e, c), mx = Math.floor((L - 1 - SRC1X) / (lam() / 4));
+    S.sn = clamp(Math.round((px - sdrag.dx - sdrag.x0) / sdrag.q), 1, mx); return;
+  }
+  if (!rot && c === cv && srcHit){
+    const [px, py] = pos(e, c);
+    c.style.cursor = Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120 ? 'ew-resize' : 'grab';
+  }
   if (!rot) return;
   if (!rot.moved){
     if (Math.hypot(e.clientX - rot.x0, e.clientY - rot.y0) < 5) return;   // 작은 움직임은 '클릭'
@@ -1148,6 +1226,7 @@ function move(e, c){
 }
 function up(e, c){
   if (pdrag){ pdrag = null; c.style.cursor = 'ew-resize'; return; }
+  if (sdrag){ sdrag = null; return; }
   if (rot && !rot.moved && is2D() && c === cv && plane2D){
     const [mx, my] = pos(e, c), q = plane2D.inv(mx, my);
     S.probe = q && inDisk(q[0], q[1]) ? { x:q[0], z:q[1] } : null;
@@ -1159,11 +1238,11 @@ for (const c of [cv, cs]){
   c.addEventListener('pointerdown', e => down(e, c));
   c.addEventListener('pointermove', e => move(e, c));
   c.addEventListener('pointerup', e => up(e, c));
-  c.addEventListener('pointercancel', e => { rot = null; pdrag = null; });
+  c.addEventListener('pointercancel', e => { rot = null; pdrag = null; sdrag = null; });
 }
 
 /* ---------- 버튼 ---------- */
-function resetAll(){ S.t = 0; S.t2 = 0; FH = [{ t:0, th:0, w:omNow() }]; resetChains(); }
+function resetAll(){ S.t = 0; S.t2 = 0; FH = [{ t:0, th:0, w:omNow() }]; SON = S.son.map(on => on ? [[0, Infinity]] : []); resetChains(); }
 
 function updateUI(){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
@@ -1184,6 +1263,10 @@ function updateUI(){
   document.querySelectorAll('.dim-only').forEach(b => b.style.display = ['water', 'sound', 'em'].includes(S.mode) ? '' : 'none');
   document.querySelectorAll('#dim button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.dim));
   document.querySelectorAll('.two-only').forEach(b => b.style.display = two ? '' : 'none');
+  document.querySelectorAll('.string-only').forEach(b => b.style.display = S.mode === 'string' ? '' : 'none');
+  document.querySelectorAll('.src-only').forEach(b => b.style.display = S.mode === 'string' && S.add === 3 ? '' : 'none');
+  $('#presets').style.display = S.add === 3 ? 'none' : '';   // 두 파원: 거리로 간섭을 보이므로 프리셋은 숨김
+  $('#src1').classList.toggle('on', S.son[0]); $('#src2').classList.toggle('on', S.son[1]);
   $('#lines').classList.toggle('on', S.lines);
   showSep();
   updateMergeBtn();
@@ -1191,14 +1274,16 @@ function updateUI(){
   $('#subWrap').style.display = subOn() ? 'block' : 'none';
   $('#mainWrap').classList.toggle('chainmode', S.mode === 'chain');
   cv.style.cursor = cs.style.cursor = S.mode === 'chain' ? 'default' : (two ? 'crosshair' : 'grab');
-  const h = $('#hint'), hk = two ? '2d' : S.mode;
-  h.textContent = S.mode === 'chain' ? '구슬을 누르면 그 구슬의 위상자가 보여요' : two ? '한 점을 누르면 두 파동을 비교해요' : '드래그하면 돌아가요';
+  const h = $('#hint'), hk = hintKey();
+  h.textContent = S.mode === 'chain' ? '구슬을 누르면 그 구슬의 위상자가 보여요' : two ? '한 점을 누르면 두 파동을 비교해요'
+    : S.add === 3 ? '파원2를 좌우로 끌어 거리를 바꿔요' : '드래그하면 돌아가요';
   h.style.opacity = hintSeen[hk] ? 0 : 1;
   resize();
 }
 
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   if (S.mode === b.dataset.mode) return;
+  if (S.add === 3 && b.dataset.mode !== 'string') S.add = 0;
   S.mode = b.dataset.mode; S.probe = null; S.pk = null; S.pd = 0; camTo = null; mergeReset(); resetAll(); updateUI();
 });
 function togglePlay(){ S.play = !S.play; S.paused = false; if (!S.play) resetAll(); updateUI(); }
@@ -1215,7 +1300,9 @@ $('#flat').onclick = () => {
 $('#merge').onclick = () => { if (S.add) mergeTo(MG.to ? 0 : 1); };
 document.querySelectorAll('#add button').forEach(b => b.onclick = () => {
   const v = +b.dataset.v; if (v === S.add) return;
+  const two = v === 3 || S.add === 3;   // 두 파원 모드로 들어가거나 나올 때는 처음부터 다시
   S.add = v; S.t2 = S.t; S.pd = 0; mergeReset();
+  if (two){ S.son = [true, true]; resetAll(); }
   for (const c of [chBs, chBc]){ c.y.fill(0); c.v.fill(0); c.t0 = cT; }
   dmBs = mkDM(); dmBc = mkDM();
   updateUI();
@@ -1224,6 +1311,8 @@ document.querySelectorAll('#dim button').forEach(b => b.onclick = () => {
   const v = +b.dataset.v; if (v === S.dim) return;
   S.dim = v; S.probe = null; camTo = null; mergeReset(); resetAll(); updateUI();
 });
+$('#src1').onclick = () => { toggleSrc(1); updateUI(); };
+$('#src2').onclick = () => { toggleSrc(2); updateUI(); };
 $('#lines').onclick = () => { S.lines = !S.lines; updateUI(); };
 function showSep(){
   const el = $('#d2'), mx = sepMax();
