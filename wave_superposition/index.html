@@ -867,6 +867,7 @@ function drawStringSources(c, P, comps, style, s){
     c.strokeStyle = '#8e8e93'; c.lineWidth = 1.3;
     line(c, [a[0], a[1] - 5], [a[0], a[1] + 5]); line(c, [b[0], b[1] - 5], [b[0], b[1] + 5]); line(c, a, b);
     c.textAlign = 'center'; label(c, quarter(srcN()), (a[0] + b[0]) / 2, a[1] + 8, '#1d1d1f'); c.textAlign = 'left';
+    if (c === g && srcHit) srcHit.br = { x0:a[0], x1:b[0], y:a[1] };   // 거리 막대도 끌 수 있다
   }
 }
 
@@ -1190,7 +1191,7 @@ function down(e, c){
   }
   if (c === cv && srcHit && Math.abs(srcHit.ux) > 4){
     const [px, py] = pos(e, c);
-    if (Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120){
+    if (onSrcHandle(px, py)){
       sdrag = { dx:px - srcHit.x, x0:srcHit.x - srcN() * lam() / 4 * srcHit.ux, q:lam() / 4 * srcHit.ux };
       c.setPointerCapture(e.pointerId); c.style.cursor = 'ew-resize'; hideHint(); return;
     }
@@ -1200,6 +1201,12 @@ function down(e, c){
   c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing';
 }
 let sdrag = null;
+function onSrcHandle(px, py){
+  if (!srcHit) return false;
+  if (Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120) return true;
+  const br = srcHit.br;
+  return !!br && px > br.x0 - 10 && px < br.x1 + 10 && py > br.y - 12 && py < br.y + 26;
+}
 function move(e, c){
   if (S.mode === 'chain' && !pdrag){
     const [px, py] = pos(e, c), ctx = c === cv ? g : gs;
@@ -1212,7 +1219,7 @@ function move(e, c){
   }
   if (!rot && c === cv && srcHit){
     const [px, py] = pos(e, c);
-    c.style.cursor = Math.abs(px - srcHit.x) < 16 && Math.abs(py - srcHit.y) < 120 ? 'ew-resize' : 'default';
+    c.style.cursor = onSrcHandle(px, py) ? 'ew-resize' : 'default';
   }
   if (!rot) return;
   if (!rot.moved){
