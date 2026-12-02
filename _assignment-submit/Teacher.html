@@ -21,7 +21,7 @@
   <section class="card">
     <strong>학생 페이지 주소</strong> <span class="muted small">학생에게 이 주소를 안내하세요.</span>
     <div class="copy-row">
-      <input id="studentUrl" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <input id="studentUrl" spellcheck="false" placeholder="https://아이디.github.io/submit/">
       <button class="btn" type="button" onclick="copyUrl()">복사</button>
       <button class="btn" type="button" id="urlSaveBtn" onclick="saveStudentUrl()">저장</button>
     </div>
@@ -140,7 +140,9 @@
     } else if (!u) {
       setMsg($('urlMsg'), '⚠️ 아직 배포되지 않았습니다. [배포 → 새 배포 → 웹 앱]으로 배포한 뒤, 웹 앱 URL을 붙여 넣고 저장하세요.', 'error');
     } else if (!saved) {
-      setMsg($('urlMsg'), '자동으로 찾은 주소입니다. [배포 → 배포 관리]의 웹 앱 URL과 다르면, 그 주소를 붙여 넣고 저장하세요.', 'info');
+      setMsg($('urlMsg'), 'Apps Script 안의 학생 페이지 주소(자동)입니다. GitHub에 올린 학생 페이지를 쓰려면 그 주소(…github.io/submit/)를 붙여 넣고 저장하세요.', 'info');
+    } else if (/github\.io/.test(u)) {
+      setMsg($('urlMsg'), '저장한 GitHub 학생 페이지 주소입니다.', 'info');
     } else {
       setMsg($('urlMsg'), '저장한 주소입니다.', 'info');
     }
