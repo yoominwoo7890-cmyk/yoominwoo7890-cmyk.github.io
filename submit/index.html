@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<!-- 자동 생성 파일: _assignment-submit/build_github_page.py 로 만듦. 직접 고치지 말고 원본을 고친 뒤 다시 생성하세요. -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>과제 제출함</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#fff; --line:#e2e6ef; --text:#1f2430; --muted:#6b7280;
+    --primary:#2563eb; --primary-d:#1d4ed8; --primary-l:#e8efff;
+    --ok:#047857; --ok-bg:#e3f6ec; --warn:#b45309; --warn-bg:#fff3dc; --err:#dc2626; --err-bg:#fdecec;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:var(--primary)}
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 16px 64px}
+  .wrap.narrow{max-width:760px}
+  h1{font-size:23px;margin:0;letter-spacing:-.3px}
+  h2{font-size:17px;margin:0 0 14px}
+  h3{font-size:16px;margin:0;word-break:break-word}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .topbar p{margin:4px 0 0}
+  .top-actions,.actions,.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .tag{font-size:13px;vertical-align:middle;background:var(--text);color:#fff;border-radius:6px;padding:2px 8px;margin-left:4px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+  .empty{color:var(--muted);text-align:center;padding:28px 18px}
+
+  label{display:block;margin-bottom:14px;font-weight:600;font-size:14px}
+  .label{font-weight:600;font-size:14px}
+  input:not([type]),input[type=text],input[type=url],input[type=number],input[type=datetime-local],textarea{
+    display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;
+    font:inherit;font-weight:400;background:#fff;color:inherit}
+  input[type=file]{display:block;width:100%;margin:2px 0 8px;padding:10px;border:1px dashed #c7cdd9;border-radius:8px;background:#fafbfd;font:inherit}
+  input:focus,textarea:focus{outline:2px solid #c7d7fe;border-color:var(--primary)}
+  textarea{resize:vertical}
+  [lang="ko"]{ime-mode:active}   /* 지원하는 브라우저(일부)에서만 한글 입력으로 시작. 크롬은 무시함 */
+  fieldset{border:0;padding:0;margin:0 0 14px}
+  legend{font-weight:600;font-size:14px;margin-bottom:6px;padding:0}
+  .check{display:flex;align-items:center;gap:8px;font-weight:500}
+  .check.inline{display:inline-flex;margin:0;font-size:14px}
+  .hint{font-size:13px;color:var(--muted);margin:-6px 0 12px}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:8px;
+    border:1px solid var(--line);background:#fff;color:var(--text);font:inherit;font-weight:600;font-size:14px;
+    cursor:pointer;text-decoration:none;white-space:nowrap}
+  .btn:hover{background:#f3f4f6}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{background:var(--primary-d)}
+  .btn.danger{color:var(--err)}
+  .btn.small{padding:6px 11px;font-size:13px}
+  .btn.block{width:100%;padding:12px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#eef0f4;color:#4b5563;white-space:nowrap}
+  .badge.blue{background:var(--primary-l);color:var(--primary-d)}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}
+  .badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .badge.err{background:var(--err-bg);color:var(--err)}
+
+  .msg{margin:10px 0 0;font-size:14px;min-height:1px}
+  .msg.ok{color:var(--ok);font-weight:600} .msg.error{color:var(--err);font-weight:600} .msg.info{color:var(--muted)}
+  .notice{padding:10px 12px;border-radius:8px;font-size:14px;margin:8px 0 0}
+  .notice.warn{background:var(--warn-bg);color:var(--warn)}
+
+  .pre{white-space:pre-wrap;word-break:break-word}
+  .desc{margin:8px 0 10px;color:#374151}
+  .a-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);margin:6px 0 12px}
+
+  /* 교사 페이지 */
+  .grid{display:grid;grid-template-columns:minmax(320px,440px) 1fr;gap:16px;align-items:start}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .copy-row{display:flex;gap:8px;margin-top:8px}
+  .copy-row input{margin:0}
+  .list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .list-head h2{margin:0}
+  .seg{display:flex;gap:6px}
+  .seg label{flex:1;margin:0;text-align:center;padding:9px 6px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600;position:relative}
+  .seg input{position:absolute;opacity:0;pointer-events:none}
+  .seg label:has(input:checked){background:var(--primary);border-color:var(--primary);color:#fff}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+  .chip{display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 11px;border:1px solid var(--line);border-radius:999px;font-weight:500;font-size:13px;cursor:pointer;background:#fff}
+  .chip:has(input:checked){background:var(--primary-l);border-color:#bcd0fd;color:var(--primary-d)}
+  .chip input{margin:0}
+  .sub-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}
+  .sub-head h2{margin:0}
+  .table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  th{background:#f8f9fc;font-size:13px;color:var(--muted);white-space:nowrap}
+  td.nowrap{white-space:nowrap}
+  .sub-item + .sub-item{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+  .sub-time{font-size:12px;color:var(--muted);margin-bottom:2px}
+  .cell-text{max-height:180px;overflow:auto;background:#fafbfd;border-radius:6px;padding:8px 10px}
+  .sub-item a{word-break:break-all}
+
+  .msg{white-space:pre-line}
+  .fatal{background:var(--err-bg);color:var(--err);font-weight:600;font-size:14px;padding:12px 16px;border-bottom:1px solid #f5c2c2;white-space:pre-line}
+  .btn.danger-fill{background:var(--err);border-color:var(--err);color:#fff}
+  .btn.danger-fill:hover{background:#b91c1c}
+
+  /* 확인 창 */
+  .dlg{position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+  .dlg-box{background:#fff;border-radius:14px;width:100%;max-width:440px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .dlg-box p{margin:0;font-size:15px}
+  .dlg-actions{justify-content:flex-end;margin-top:18px}
+
+  /* 제출 항목 편집 (교사) */
+  .items-head{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px}
+  .item-row{border:1px solid var(--line);border-radius:10px;padding:12px 12px 2px;margin-bottom:10px;background:#fafbfd}
+  .item-row-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .item-no{font-weight:700;font-size:13px;color:var(--primary-d)}
+  .icon-btn{border:1px solid var(--line);background:#fff;border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:13px;color:var(--muted)}
+  .icon-btn:hover{background:#f3f4f6;color:var(--text)}
+  .item-row .seg{margin-bottom:12px}
+  .item-row .chips{margin-bottom:6px}
+  .item-row .hint{margin:0 0 10px}
+  .two{display:grid;grid-template-columns:1fr 120px;gap:8px}
+  .item-sum{margin:4px 0 10px;padding-left:0;list-style:none;font-size:14px}
+  .item-sum li{margin:2px 0}
+  .add-item{width:100%;border-style:dashed;margin-bottom:14px}
+
+  /* 학생 페이지 */
+  .item-box{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:10px;background:#fafbfd}
+  .item-box.done{background:#f6fcf9;border-color:#cdeedd}
+  .item-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .item-head .left{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;font-weight:700}
+  .item-status{font-size:13px;font-weight:600;color:var(--muted)}
+  .item-status.ok{color:var(--ok)}
+  .item-box textarea,.item-box input[type=url]{margin-top:0;margin-bottom:8px}
+  .item-box .hint{margin:0}
+  .submit-row{margin-top:14px;display:flex;flex-direction:column;align-items:flex-start}
+  .submit-row .hint{margin:8px 0 0}
+  .login{max-width:420px;margin:40px auto 0;padding:26px}
+  .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .who strong{margin-right:4px}
+  .submit-box{background:#fafbfd;border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:6px}
+  .submit-box textarea,.submit-box input{margin-top:0;margin-bottom:10px}
+  .history{margin-top:12px;font-size:14px}
+  .history summary{cursor:pointer;color:var(--muted);font-weight:600}
+  .history ul{margin:8px 0 0;padding-left:18px}
+  .history li{margin:3px 0;word-break:break-all}
+</style>
+</head>
+<body data-page="student">
+<div class="wrap narrow">
+  <header class="topbar">
+    <div>
+      <h1>과제 제출함</h1>
+      <p class="muted" id="subtitle">학번과 이름을 입력하고 입장하세요.</p>
+    </div>
+    <div id="who" class="who" hidden>
+      <span id="whoText"></span>
+      <button class="btn small" type="button" onclick="refresh()">새로고침</button>
+      <button class="btn small" type="button" onclick="logout()">나가기</button>
+    </div>
+  </header>
+
+  <!-- 입장 -->
+  <section id="loginView" class="card login">
+    <form onsubmit="event.preventDefault(); enter(event);" autocomplete="off">
+      <label>학번
+        <input id="sid" inputmode="numeric" maxlength="20" placeholder="예: 10101" required>
+      </label>
+      <label>이름
+        <input id="sname" lang="ko" maxlength="30" placeholder="예: 홍길동" required>
+      </label>
+      <button class="btn primary block" id="enterBtn">입장하기</button>
+      <p id="loginMsg" class="msg"></p>
+    </form>
+  </section>
+
+  <!-- 과제 목록 -->
+  <section id="mainView" hidden>
+    <div id="list"></div>
+  </section>
+</div>
+
+<script src="config.js"></script>
+<!-- 화면 안 확인 창 (브라우저 confirm/alert 대신 사용: 웹 앱 안에서는 브라우저 대화상자가 차단될 수 있음) -->
+<div id="dlg" class="dlg" hidden>
+  <div class="dlg-box" role="dialog" aria-modal="true">
+    <p id="dlgText" class="pre"></p>
+    <div class="actions dlg-actions">
+      <button class="btn" id="dlgCancel" type="button">취소</button>
+      <button class="btn primary" id="dlgOk" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* 교사·학생 페이지 공통 도우미
+   * 주의: Apps Script는 HTML 파일의 스크립트에서 슬래시 두 개(주석 기호)를 보면 그 뒤를 지워 버릴 수 있습니다.
+   *       문자열·템플릿·정규식 안에서는 슬래시를 \/ 처럼 이스케이프해 연달아 쓰지 마세요. */
+  const $ = id => document.getElementById(id);
+
+  /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
+  const APP_VERSION = '5';
+  const VERSION_MSG = '서버(Apps Script)와 학생 페이지의 버전이 다릅니다. 선생님께 알려 주세요.\n(선생님: 최신 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 새 버전]으로 배포하거나, GitHub의 submit 페이지를 최신으로 올려 주세요)';
+  function checkVersion(v) { if (v !== APP_VERSION) throw new Error(VERSION_MSG); }
+
+  /** 화면 오류를 숨기지 않고 맨 위에 표시 (원인 파악용) */
+  function showFatal(msg) {
+    let el = document.getElementById('fatal');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fatal';
+      el.className = 'fatal';
+      document.body.insertBefore(el, document.body.firstChild);
+    }
+    el.textContent = '⚠️ 화면 오류: ' + msg;
+  }
+  window.addEventListener('error', e => showFatal(e.message || '알 수 없는 오류'));
+  window.addEventListener('unhandledrejection', e => showFatal(errText(e.reason)));
+
+  /** 확인 창. 확인 → true, 취소/바깥 클릭/Esc → false */
+  function askConfirm(text, opts) {
+    opts = opts || {};
+    return new Promise(resolve => {
+      const dlg = $('dlg'), ok = $('dlgOk'), cancel = $('dlgCancel');
+      $('dlgText').textContent = text;
+      ok.textContent = opts.okText || '확인';
+      ok.className = 'btn ' + (opts.danger ? 'danger-fill' : 'primary');
+      cancel.textContent = opts.cancelText || '취소';
+      cancel.hidden = !!opts.alertOnly;
+      dlg.hidden = false;
+      ok.focus();
+      const done = v => {
+        dlg.hidden = true;
+        ok.onclick = cancel.onclick = dlg.onclick = null;
+        document.removeEventListener('keydown', onKey);
+        resolve(v);
+      };
+      const onKey = e => { if (e.key === 'Escape') done(false); };
+      ok.onclick = () => done(true);
+      cancel.onclick = () => done(false);
+      dlg.onclick = e => { if (e.target === dlg) done(false); };
+      document.addEventListener('keydown', onKey);
+    });
+  }
+
+  /* ---------- 영문 상태로 친 한글 되돌리기 (두벌식) ---------- */
+  const KEY2JAMO = {
+    r:'ㄱ', R:'ㄲ', s:'ㄴ', e:'ㄷ', E:'ㄸ', f:'ㄹ', a:'ㅁ', q:'ㅂ', Q:'ㅃ', t:'ㅅ', T:'ㅆ',
+    d:'ㅇ', w:'ㅈ', W:'ㅉ', c:'ㅊ', z:'ㅋ', x:'ㅌ', v:'ㅍ', g:'ㅎ',
+    k:'ㅏ', o:'ㅐ', i:'ㅑ', O:'ㅒ', j:'ㅓ', p:'ㅔ', u:'ㅕ', P:'ㅖ', h:'ㅗ', y:'ㅛ',
+    n:'ㅜ', b:'ㅠ', m:'ㅡ', l:'ㅣ'
+  };
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  const JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ',
+    'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  const V2 = { 'ㅗㅏ':'ㅘ', 'ㅗㅐ':'ㅙ', 'ㅗㅣ':'ㅚ', 'ㅜㅓ':'ㅝ', 'ㅜㅔ':'ㅞ', 'ㅜㅣ':'ㅟ', 'ㅡㅣ':'ㅢ' };
+  const F2 = { 'ㄱㅅ':'ㄳ', 'ㄴㅈ':'ㄵ', 'ㄴㅎ':'ㄶ', 'ㄹㄱ':'ㄺ', 'ㄹㅁ':'ㄻ', 'ㄹㅂ':'ㄼ', 'ㄹㅅ':'ㄽ',
+    'ㄹㅌ':'ㄾ', 'ㄹㅍ':'ㄿ', 'ㄹㅎ':'ㅀ', 'ㅂㅅ':'ㅄ' };
+  const isV = j => JUNG.includes(j);
+  const isC = j => j && CHO.includes(j);
+
+  /** 영문 자판 입력을 한글로 바꿈. 바꿀 수 없는 글자가 있으면 '' */
+  function engToKor(str) {
+    const keys = [...String(str)];
+    if (!keys.length || keys.some(k => !KEY2JAMO[k] && !KEY2JAMO[k.toLowerCase()])) return '';
+    const j = keys.map(k => KEY2JAMO[k] || KEY2JAMO[k.toLowerCase()]);
+    let out = '', i = 0;
+    while (i < j.length) {
+      if (isC(j[i]) && isV(j[i + 1])) {
+        const cho = j[i]; let jung = j[i + 1]; i += 2;
+        if (isV(j[i]) && V2[jung + j[i]]) { jung = V2[jung + j[i]]; i++; }
+        let jong = '';
+        if (isC(j[i]) && !isV(j[i + 1]) && JONG.includes(j[i])) {
+          jong = j[i]; i++;
+          if (isC(j[i]) && !isV(j[i + 1]) && F2[jong + j[i]]) { jong = F2[jong + j[i]]; i++; }
+        }
+        out += String.fromCharCode(0xAC00 + (CHO.indexOf(cho) * 21 + JUNG.indexOf(jung)) * 28 + JONG.indexOf(jong));
+      } else {
+        out += j[i]; i++;
+      }
+    }
+    return out;
+  }
+
+  /** 영문 상태로 친 한글 이름 같으면 바꾼 이름을, 아니면 '' 를 돌려줌 */
+  function guessKoreanName(name) {
+    if (!/^[A-Za-z]{2,12}$/.test(name)) return '';
+    const k = engToKor(name);
+    return /^[가-힣]{2,5}$/.test(k) ? k : '';
+  }
+
+  /** 알림 창 (확인 버튼만) */
+  function showAlert(text) { return askConfirm(text, { alertOnly: true }); }
+  const TYPE_LABEL = { file: '파일', link: '링크', text: '글' };
+  const TYPE_ICON = { file: '📎', link: '🔗', text: '✏️' };
+
+  /** 작업 여러 개를 최대 limit 개씩 동시에 실행 */
+  async function runPool(list, limit, worker) {
+    let next = 0;
+    const lane = async () => {
+      while (next < list.length) {
+        const k = next++;
+        await worker(list[k], k);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, list.length) }, lane));
+  }
+
+  /** '2026-12-01 13:20:05' → '12-01 13:20' */
+  function shortTime(t) { return String(t || '').slice(5, 16); }
+
+  /** 서버 호출 (GitHub 페이지용): Apps Script 웹 앱의 학생용 API에 POST */
+  const API_ARGS = {
+    getStudentView: (studentId, name) => ({ studentId, name }),
+    getMySubmissions: (assignmentId, studentId, name) => ({ assignmentId, studentId, name }),
+    submitAssignment: payload => payload
+  };
+
+  async function run(fn, ...args) {
+    const url = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').trim();
+    if (!/^https:\/{2}script\.google\.com\/\S+\/exec$/.test(url)) {
+      throw new Error('아직 서버 주소가 설정되지 않았습니다. 선생님께 알려 주세요.\n' +
+        '(선생님: submit/config.js 의 API_URL 에 웹 앱 주소(…/exec)를 넣어 주세요)');
+    }
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // 사전 요청(CORS preflight) 없이 보내기
+        body: JSON.stringify({ action: fn, payload: API_ARGS[fn](...args) })
+      });
+    } catch (e) {
+      throw new Error('서버에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.\n' +
+        '계속되면 선생님께 알려 주세요. (선생님: 웹 앱의 액세스 권한이 "모든 사용자"인지, ' +
+        '최신 Code.gs가 새 버전으로 배포됐는지 확인)');
+    }
+    let json;
+    try { json = await res.json(); }
+    catch (e) { throw new Error('서버 응답을 읽지 못했습니다. 잠시 후 다시 시도하세요.'); }
+    if (!json.ok) throw new Error(json.error || '서버 오류가 발생했습니다.');
+    return json.data;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function errText(e) {
+    return String(e && e.message || e).replace(/^(Error|Exception):\s*/, '');
+  }
+
+  function setMsg(el, text, kind) {
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'msg ' + (kind || 'info');
+  }
+
+  function splitList(s) {
+    return String(s || '').split(/[,\s]+/).map(x => x.trim().toLowerCase().replace(/^\*?\./, '')).filter(Boolean);
+  }
+
+  function safeUrl(u) { return /^https?:\/{2}/i.test(String(u)) ? String(u) : '#'; }
+
+  function fmtDeadline(s) {
+    if (!s) return '마감 없음';
+    const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!m) return s;
+    const w = '일월화수목금토'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+    return `${+m[2]}월 ${+m[3]}일(${w}) ${m[4]}:${m[5]}`;
+  }
+
+  /** 제출 항목의 허용 형식 설명 */
+  function allowedText(item) {
+    const list = item.allowed ? item.allowed.split(',').join(', ') : '';
+    if (item.type === 'file') return list || '모든 파일';
+    if (item.type === 'link') return list || '모든 사이트';
+    return '직접 작성';
+  }
+</script>
+
+<script>
+  const PARALLEL = 3;   // 동시에 올릴 개수
+  window.STUDENT_READY = true;
+  let me = null;
+  let assignments = [];
+
+  /* ---------- 입장 / 나가기 ---------- */
+  async function enter(ev) {
+    ev.preventDefault();
+    const id = $('sid').value.trim();
+    let name = $('sname').value.trim();
+    if (!id || !name) return setMsg($('loginMsg'), '학번과 이름을 모두 입력하세요.', 'error');
+    const kor = guessKoreanName(name);
+    if (kor && await askConfirm(`이름이 영문으로 입력되었어요. (키보드가 영문 상태였나요?)\n\n'${kor}'(으)로 입장할까요?`,
+        { okText: `${kor}(으)로 입장`, cancelText: `'${name}' 그대로` })) {
+      name = kor;
+      $('sname').value = kor;
+    }
+    $('enterBtn').disabled = true;
+    setMsg($('loginMsg'), '불러오는 중…');
+    try {
+      const d = await run('getStudentView', id, name);
+      checkVersion(d && d.appVersion);
+      me = d.student;
+      assignments = d.assignments;
+      renderAll();   // 목록을 먼저 그리고, 성공했을 때만 화면 전환 (실패하면 로그인 화면에 오류가 보이도록)
+      $('loginView').hidden = true;
+      $('mainView').hidden = false;
+      $('who').hidden = false;
+      $('whoText').innerHTML = `<strong>${esc(me.id)} ${esc(me.name)}</strong>`;
+      $('subtitle').textContent = '제출할 과제를 확인하세요.';
+      setMsg($('loginMsg'), '');
+    } catch (e) {
+      me = null;
+      assignments = [];
+      $('list').innerHTML = '';
+      setMsg($('loginMsg'), '입장하지 못했습니다.\n' + errText(e), 'error');
+    } finally {
+      $('enterBtn').disabled = false;
+    }
+  }
+
+  function logout() {
+    me = null;
+    assignments = [];
+    $('list').innerHTML = '';
+    $('sid').value = '';
+    $('sname').value = '';
+    $('mainView').hidden = true;
+    $('who').hidden = true;
+    $('loginView').hidden = false;
+    $('subtitle').textContent = '학번과 이름을 입력하고 입장하세요.';
+    window.scrollTo(0, 0);
+  }
+
+  async function refresh() {
+    if (!me) return;
+    const hasDraft = [...document.querySelectorAll('#list textarea, #list input')]
+      .some(el => (el.type === 'file' ? el.files.length : el.value.trim()));
+    if (hasDraft && !(await askConfirm('입력하거나 선택한 내용이 사라집니다. 새로고침할까요?', { okText: '새로고침' }))) return;
+    try {
+      const d = await run('getStudentView', me.id, me.name);
+      assignments = d.assignments;
+      renderAll();
+    } catch (e) { showAlert(errText(e)); }
+  }
+
+  /* ---------- 상태 계산 ---------- */
+  const subsOf = (a, item) => a.mine.filter(s => s.itemId === item.id);
+
+  function progress(a) {
+    const req = a.items.filter(i => i.required);
+    const reqDone = req.filter(i => subsOf(a, i).length).length;
+    const any = a.items.some(i => subsOf(a, i).length);
+    return { req: req.length, reqDone, any, complete: any && reqDone === req.length };
+  }
+
+  /* ---------- 화면 그리기 ---------- */
+  function renderAll() {
+    $('list').innerHTML = assignments.length
+      ? assignments.map(cardHtml).join('')
+      : '<div class="card empty">지금 제출할 과제가 없습니다.</div>';
+  }
+
+  function rerenderCard(a) {
+    const el = $('card_' + a.id);
+    if (el) el.outerHTML = cardHtml(a);
+  }
+
+  function cardHtml(a) {
+    const p = progress(a);
+    const badge = p.complete ? '<span class="badge ok">제출 완료</span>'
+      : p.any ? `<span class="badge warn">일부 제출 ${p.reqDone}/${p.req}</span>`
+      : '<span class="badge err">미제출</span>';
+
+    return `
+      <article class="card" id="card_${a.id}">
+        <div class="a-head">
+          <h3>${esc(a.title)}</h3>
+          <div class="badges">${badge}${a.pastDue ? '<span class="badge warn">마감</span>' : ''}</div>
+        </div>
+        <div class="meta">
+          <span>마감: ${esc(fmtDeadline(a.deadline))}</span>
+          <span>제출 항목 ${a.items.length}개</span>
+        </div>
+        ${a.description ? `<p class="pre desc">${esc(a.description)}</p>` : ''}
+        ${a.closed ? '<p class="notice warn">마감된 과제입니다. 더 이상 제출할 수 없습니다.</p>' : ''}
+        ${a.pastDue && !a.closed ? '<p class="notice warn">마감 시간이 지났습니다. 지금 제출하면 <b>지각</b>으로 기록됩니다.</p>' : ''}
+        ${a.items.map((it, n) => itemHtml(a, it, n)).join('')}
+        ${a.closed ? '' : `
+          <div class="submit-row">
+            <button class="btn primary" type="button" id="b_${a.id}" onclick="submitA('${a.id}')">${a.pastDue ? '지각 제출하기' : '제출하기'}</button>
+            <p class="hint">입력하거나 선택한 항목만 한꺼번에 제출됩니다. 이미 낸 항목을 다시 내면 새 기록이 추가됩니다.</p>
+            <p class="msg" id="m_${a.id}"></p>
+          </div>`}
+      </article>`;
+  }
+
+  function itemHtml(a, it, n) {
+    const subs = subsOf(a, it);
+    const fid = `${a.id}_${it.id}`;
+    let field = '', hint = '';
+
+    if (it.type === 'file') {
+      const accept = it.allowed ? it.allowed.split(',').map(e => '.' + e).join(',') : '';
+      field = `<input type="file" id="f_${fid}" multiple ${accept ? `accept="${esc(accept)}"` : ''}>`;
+      hint = `허용 형식: ${allowedText(it)} · 파일당 최대 ${it.maxMb}MB · 여러 개 선택 가능`;
+    } else if (it.type === 'link') {
+      field = `<input type="url" id="l_${fid}" placeholder="https:\/\/">`;
+      hint = (it.allowed ? `허용 사이트: ${allowedText(it)} · ` : '') + '선생님이 볼 수 있도록 공유 설정을 확인하세요.';
+    } else {
+      field = `<textarea id="t_${fid}" lang="ko" rows="6" maxlength="40000" placeholder="여기에 작성하세요."></textarea>`;
+      hint = '작성한 글은 제출하면 선생님께 바로 전달됩니다.';
+    }
+
+    const history = subs.length ? `
+      <details class="history">
+        <summary>제출 기록 ${subs.length}건</summary>
+        <ul>${subs.map(s => {
+          const what = s.fileName ? s.fileName : (s.content.length > 60 ? s.content.slice(0, 60) + '…' : s.content);
+          return `<li><span class="muted">${esc(s.time)}</span>${s.late ? ' <span class="badge err">지각</span>' : ''} · ${esc(what)}</li>`;
+        }).join('')}</ul>
+      </details>` : '';
+
+    return `
+      <div class="item-box ${subs.length ? 'done' : ''}">
+        <div class="item-head">
+          <div class="left">
+            <span class="num">${n + 1}</span>
+            <strong>${esc(it.label)}</strong>
+            <span class="badge blue">${TYPE_ICON[it.type]} ${TYPE_LABEL[it.type]}</span>
+            <span class="badge">${it.required ? '필수' : '선택'}</span>
+          </div>
+          <span class="item-status ${subs.length ? 'ok' : ''}">${subs.length ? '✅ 제출됨 · ' + esc(shortTime(subs[0].time)) + (subs[0].late ? ' (지각)' : '') : '미제출'}</span>
+        </div>
+        ${a.closed ? '' : `${field}<p class="hint">${esc(hint)}</p>`}
+        ${history}
+      </div>`;
+  }
+
+  /* ---------- 제출 ---------- */
+  function readAsBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(new Error('파일을 읽지 못했습니다.'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  /** 카드에 입력된 내용을 모아 제출 작업 목록을 만든다 (잘못된 입력이면 오류) */
+  function collectTasks(a) {
+    const tasks = [], resubmit = [], missing = [];
+    for (const it of a.items) {
+      const fid = `${a.id}_${it.id}`;
+      const already = subsOf(a, it).length > 0;
+      let filled = false;
+
+      if (it.type === 'file') {
+        const files = [...$('f_' + fid).files];
+        const allowed = it.allowed ? it.allowed.split(',') : [];
+        for (const f of files) {
+          const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+          if (allowed.length && !allowed.includes(ext)) throw new Error(`[${it.label}] '${f.name}'은(는) 허용되지 않는 형식입니다. (허용: ${allowedText(it)})`);
+          if (f.size === 0) throw new Error(`[${it.label}] '${f.name}'은(는) 빈 파일입니다.`);
+          if (f.size > it.maxMb * 1024 * 1024) throw new Error(`[${it.label}] '${f.name}'의 용량이 너무 큽니다. (최대 ${it.maxMb}MB)`);
+          tasks.push({ item: it, file: f });
+        }
+        filled = files.length > 0;
+      } else if (it.type === 'link') {
+        const v = $('l_' + fid).value.trim();
+        if (v) {
+          if (!/^https?:\/\/\S+$/i.test(v)) throw new Error(`[${it.label}] http:\/\/ 또는 https:\/\/로 시작하는 링크를 입력하세요.`);
+          tasks.push({ item: it, content: v });
+          filled = true;
+        }
+      } else {
+        const v = $('t_' + fid).value.trim();
+        if (v) { tasks.push({ item: it, content: v }); filled = true; }
+      }
+
+      if (filled && already) resubmit.push(it.label);
+      if (!filled && !already && it.required) missing.push(it.label);
+    }
+    return { tasks, resubmit, missing };
+  }
+
+  async function submitA(id) {
+    const a = assignments.find(x => x.id === id);
+    if (!a || !me) return;
+    const card = $('card_' + id);
+    const msg = $('m_' + id);
+
+    let plan;
+    try {
+      plan = collectTasks(a);
+      if (!plan.tasks.length) throw new Error('제출할 파일을 선택하거나 내용을 입력하세요.');
+    } catch (e) {
+      return setMsg(msg, errText(e), 'error');
+    }
+
+    const notes = [];
+    if (a.pastDue) notes.push('마감 시간이 지났습니다. 지금 제출하면 지각으로 기록됩니다.');
+    if (plan.missing.length) notes.push(`아직 내지 않은 필수 항목이 있습니다: ${plan.missing.join(', ')}\n입력한 항목만 먼저 제출합니다.`);
+    if (plan.resubmit.length) notes.push(`이미 낸 항목을 다시 제출합니다: ${plan.resubmit.join(', ')}\n(이전 기록도 함께 남습니다)`);
+    if (notes.length && !(await askConfirm(notes.join('\n\n') + '\n\n계속할까요?', { okText: '제출하기' }))) return;
+
+    card.querySelectorAll('input, textarea, button').forEach(el => { el.disabled = true; });
+    const total = plan.tasks.length;
+    let done = 0;
+    const errors = [];
+    let lateN = 0;
+    const show = () => setMsg(msg, `제출 중… ${done}/${total} 완료`);
+    show();
+
+    // 여러 항목·여러 파일을 동시에(최대 PARALLEL개씩) 업로드
+    await runPool(plan.tasks, PARALLEL, async t => {
+      try {
+        const payload = { assignmentId: a.id, itemId: t.item.id, studentId: me.id, name: me.name };
+        if (t.file) {
+          payload.file = { name: t.file.name, mimeType: t.file.type, data: await readAsBase64(t.file) };
+        } else {
+          payload.content = t.content;
+        }
+        const res = await run('submitAssignment', payload);
+        if (res && res.late) lateN++;
+      } catch (e) {
+        errors.push(`[${t.item.label}] ${t.file ? t.file.name + ' — ' : ''}${errText(e)}`);
+      }
+      done++;
+      show();
+    });
+
+    try { a.mine = await run('getMySubmissions', a.id, me.id, me.name); } catch (e) { /* 다음 새로고침 때 반영 */ }
+    rerenderCard(a);
+
+    const m = $('m_' + id);
+    if (!errors.length) {
+      setMsg(m, `✅ ${total}건을 제출했습니다.` + (lateN ? ' (마감 후 제출이라 지각으로 기록되었습니다)' : ''), 'ok');
+    } else {
+      setMsg(m, `${total - errors.length}건 제출 완료, ${errors.length}건 실패 (실패한 항목만 다시 제출하세요)\n` + errors.join('\n'), 'error');
+    }
+  }
+</script>
+<script>
+  // 위 스크립트가 오류로 실행되지 않았다면 입장 화면에 안내를 띄움
+  if (!window.STUDENT_READY) {
+    var m = document.getElementById('loginMsg');
+    if (m) { m.className = 'msg error'; m.textContent = '페이지 스크립트를 불러오지 못했습니다. 위쪽 빨간 오류 문구를 선생님께 알려 주세요.'; }
+    window.enter = function () {};
+  }
+</script>
+</body>
+</html>

@@ -16,7 +16,7 @@
   const $ = id => document.getElementById(id);
 
   /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
-  const APP_VERSION = '4';
+  const APP_VERSION = '5';
   const VERSION_MSG = '코드 파일 버전이 서로 다릅니다.\nApps Script에 Code.gs와 HTML 4개(Teacher, Student, Styles, Common)를 모두 최신 파일로 붙여 넣고, [배포 → 배포 관리 → ✏️ → 새 버전]으로 다시 배포해 주세요.';
   function checkVersion(v) { if (v !== APP_VERSION) throw new Error(VERSION_MSG); }
 

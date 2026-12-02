@@ -2,7 +2,8 @@
  * ============================================================
  *  과제 제출 웹 앱 — 서버 코드 (Code.gs)
  * ------------------------------------------------------------
- *  학생 페이지 : [웹 앱 주소]
+ *  학생 페이지 : GitHub Pages 학생 페이지 (submit/index.html → 이 웹 앱의 API 호출)
+ *               또는 [웹 앱 주소] (Apps Script 안의 학생 페이지)
  *  교사 페이지 : [웹 앱 주소]?page=teacher
  *
  *  - 과제 하나에 '제출 항목'을 여러 개 둘 수 있습니다.
@@ -17,7 +18,7 @@
  */
 
 /** 코드 버전: Common.html 의 APP_VERSION 과 같아야 합니다 (파일이 섞였는지 확인용) */
-const APP_VERSION = '4';
+const APP_VERSION = '5';
 
 const CONFIG = {
   APP_TITLE: '과제 제출함',
@@ -47,6 +48,10 @@ const TYPE_LABEL = { file: '파일', link: '링크', text: '글' };
 /* =========================== 웹 앱 진입점 =========================== */
 
 function doGet(e) {
+  // GitHub 학생 페이지가 연결 확인용으로 부름: …/exec?api=ping
+  if (e && e.parameter && e.parameter.api === 'ping') {
+    return jsonOut_({ ok: true, appVersion: APP_VERSION });
+  }
   const isTeacher = !!(e && e.parameter && e.parameter.page === 'teacher');
   const fileName = isTeacher ? 'Teacher' : 'Student';
 
@@ -66,6 +71,36 @@ function doGet(e) {
     .setTitle(isTeacher ? CONFIG.APP_TITLE + ' · 교사' : CONFIG.APP_TITLE)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* ===================== GitHub 학생 페이지용 API ===================== */
+/*
+ * GitHub Pages의 학생 페이지가 fetch(POST)로 호출합니다.
+ *   요청 본문(text/plain): {"action": "getStudentView", "payload": {...}}
+ *   응답(JSON):            {"ok": true, "data": ..., "appVersion": "5"}  또는  {"ok": false, "error": "..."}
+ * 학생 기능만 열어 둡니다. (과제 만들기·삭제 같은 교사 기능은 API로 열지 않음)
+ * 웹 앱 배포의 '액세스 권한이 있는 사용자'가 [모든 사용자]여야 GitHub 페이지에서 호출할 수 있습니다.
+ */
+const STUDENT_API = {
+  getStudentView: p => getStudentView(p.studentId, p.name),
+  getMySubmissions: p => getMySubmissions(p.assignmentId, p.studentId, p.name),
+  submitAssignment: p => submitAssignment(p)
+};
+
+function doPost(e) {
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const fn = STUDENT_API[req.action];
+    if (!fn) throw new Error('알 수 없는 요청입니다.');
+    return jsonOut_({ ok: true, data: fn(req.payload || {}), appVersion: APP_VERSION });
+  } catch (err) {
+    // 오류도 항상 JSON으로 돌려줘야 GitHub 페이지가 내용을 읽을 수 있음
+    return jsonOut_({ ok: false, error: String((err && err.message) || err), appVersion: APP_VERSION });
+  }
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /** 페이지 파일이 올바른지 확인. 문제가 있으면 안내 문구(HTML), 없으면 '' */
@@ -137,16 +172,22 @@ function getTeacherData() {
   };
 }
 
-/** 학생 페이지 주소 저장 (빈 값이면 저장한 주소를 지우고 자동 주소 사용) */
+/**
+ * 학생 페이지 주소 저장 (빈 값이면 저장한 주소를 지우고 자동 주소 사용)
+ * GitHub 학생 페이지(https://….github.io/submit/) 또는 웹 앱 주소(…/exec)
+ */
 function setStudentUrl(url) {
   const props = PropertiesService.getScriptProperties();
-  const u = String(url || '').trim().replace(/[?#].*$/, '');
+  const u = String(url || '').trim().replace(/#.*$/, '');
   if (!u) {
     props.deleteProperty('STUDENT_URL');
     return '';
   }
-  if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec$/.test(u)) {
-    throw new Error('웹 앱 주소 형식이 아닙니다.\n[배포 → 배포 관리]에서 "웹 앱" URL(…/exec 로 끝나는 주소)을 복사해 붙여 넣으세요.');
+  if (!/^https:\/\/[^\s]+$/.test(u)) {
+    throw new Error('https:// 로 시작하는 주소를 입력하세요.\n예) https://아이디.github.io/submit/');
+  }
+  if (/script\.google\.com\/.*\/dev(\?|$)/.test(u)) {
+    throw new Error('/dev 로 끝나는 테스트 주소는 학생이 열 수 없습니다.\n[배포 → 배포 관리]의 웹 앱 URL(…/exec)이나 GitHub 학생 페이지 주소를 넣어 주세요.');
   }
   props.setProperty('STUDENT_URL', u);
   return u;
