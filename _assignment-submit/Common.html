@@ -1,0 +1,176 @@
+<!-- 화면 안 확인 창 (브라우저 confirm/alert 대신 사용: 웹 앱 안에서는 브라우저 대화상자가 차단될 수 있음) -->
+<div id="dlg" class="dlg" hidden>
+  <div class="dlg-box" role="dialog" aria-modal="true">
+    <p id="dlgText" class="pre"></p>
+    <div class="actions dlg-actions">
+      <button class="btn" id="dlgCancel" type="button">취소</button>
+      <button class="btn primary" id="dlgOk" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* 교사·학생 페이지 공통 도우미
+   * 주의: Apps Script는 HTML 파일의 스크립트에서 슬래시 두 개(주석 기호)를 보면 그 뒤를 지워 버릴 수 있습니다.
+   *       문자열·템플릿·정규식 안에서는 슬래시를 \/ 처럼 이스케이프해 연달아 쓰지 마세요. */
+  const $ = id => document.getElementById(id);
+
+  /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
+  const APP_VERSION = '4';
+  const VERSION_MSG = '코드 파일 버전이 서로 다릅니다.\nApps Script에 Code.gs와 HTML 4개(Teacher, Student, Styles, Common)를 모두 최신 파일로 붙여 넣고, [배포 → 배포 관리 → ✏️ → 새 버전]으로 다시 배포해 주세요.';
+  function checkVersion(v) { if (v !== APP_VERSION) throw new Error(VERSION_MSG); }
+
+  /** 화면 오류를 숨기지 않고 맨 위에 표시 (원인 파악용) */
+  function showFatal(msg) {
+    let el = document.getElementById('fatal');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fatal';
+      el.className = 'fatal';
+      document.body.insertBefore(el, document.body.firstChild);
+    }
+    el.textContent = '⚠️ 화면 오류: ' + msg;
+  }
+  window.addEventListener('error', e => showFatal(e.message || '알 수 없는 오류'));
+  window.addEventListener('unhandledrejection', e => showFatal(errText(e.reason)));
+
+  /** 확인 창. 확인 → true, 취소/바깥 클릭/Esc → false */
+  function askConfirm(text, opts) {
+    opts = opts || {};
+    return new Promise(resolve => {
+      const dlg = $('dlg'), ok = $('dlgOk'), cancel = $('dlgCancel');
+      $('dlgText').textContent = text;
+      ok.textContent = opts.okText || '확인';
+      ok.className = 'btn ' + (opts.danger ? 'danger-fill' : 'primary');
+      cancel.textContent = opts.cancelText || '취소';
+      cancel.hidden = !!opts.alertOnly;
+      dlg.hidden = false;
+      ok.focus();
+      const done = v => {
+        dlg.hidden = true;
+        ok.onclick = cancel.onclick = dlg.onclick = null;
+        document.removeEventListener('keydown', onKey);
+        resolve(v);
+      };
+      const onKey = e => { if (e.key === 'Escape') done(false); };
+      ok.onclick = () => done(true);
+      cancel.onclick = () => done(false);
+      dlg.onclick = e => { if (e.target === dlg) done(false); };
+      document.addEventListener('keydown', onKey);
+    });
+  }
+
+  /* ---------- 영문 상태로 친 한글 되돌리기 (두벌식) ---------- */
+  const KEY2JAMO = {
+    r:'ㄱ', R:'ㄲ', s:'ㄴ', e:'ㄷ', E:'ㄸ', f:'ㄹ', a:'ㅁ', q:'ㅂ', Q:'ㅃ', t:'ㅅ', T:'ㅆ',
+    d:'ㅇ', w:'ㅈ', W:'ㅉ', c:'ㅊ', z:'ㅋ', x:'ㅌ', v:'ㅍ', g:'ㅎ',
+    k:'ㅏ', o:'ㅐ', i:'ㅑ', O:'ㅒ', j:'ㅓ', p:'ㅔ', u:'ㅕ', P:'ㅖ', h:'ㅗ', y:'ㅛ',
+    n:'ㅜ', b:'ㅠ', m:'ㅡ', l:'ㅣ'
+  };
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ';
+  const JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ',
+    'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+  const V2 = { 'ㅗㅏ':'ㅘ', 'ㅗㅐ':'ㅙ', 'ㅗㅣ':'ㅚ', 'ㅜㅓ':'ㅝ', 'ㅜㅔ':'ㅞ', 'ㅜㅣ':'ㅟ', 'ㅡㅣ':'ㅢ' };
+  const F2 = { 'ㄱㅅ':'ㄳ', 'ㄴㅈ':'ㄵ', 'ㄴㅎ':'ㄶ', 'ㄹㄱ':'ㄺ', 'ㄹㅁ':'ㄻ', 'ㄹㅂ':'ㄼ', 'ㄹㅅ':'ㄽ',
+    'ㄹㅌ':'ㄾ', 'ㄹㅍ':'ㄿ', 'ㄹㅎ':'ㅀ', 'ㅂㅅ':'ㅄ' };
+  const isV = j => JUNG.includes(j);
+  const isC = j => j && CHO.includes(j);
+
+  /** 영문 자판 입력을 한글로 바꿈. 바꿀 수 없는 글자가 있으면 '' */
+  function engToKor(str) {
+    const keys = [...String(str)];
+    if (!keys.length || keys.some(k => !KEY2JAMO[k] && !KEY2JAMO[k.toLowerCase()])) return '';
+    const j = keys.map(k => KEY2JAMO[k] || KEY2JAMO[k.toLowerCase()]);
+    let out = '', i = 0;
+    while (i < j.length) {
+      if (isC(j[i]) && isV(j[i + 1])) {
+        const cho = j[i]; let jung = j[i + 1]; i += 2;
+        if (isV(j[i]) && V2[jung + j[i]]) { jung = V2[jung + j[i]]; i++; }
+        let jong = '';
+        if (isC(j[i]) && !isV(j[i + 1]) && JONG.includes(j[i])) {
+          jong = j[i]; i++;
+          if (isC(j[i]) && !isV(j[i + 1]) && F2[jong + j[i]]) { jong = F2[jong + j[i]]; i++; }
+        }
+        out += String.fromCharCode(0xAC00 + (CHO.indexOf(cho) * 21 + JUNG.indexOf(jung)) * 28 + JONG.indexOf(jong));
+      } else {
+        out += j[i]; i++;
+      }
+    }
+    return out;
+  }
+
+  /** 영문 상태로 친 한글 이름 같으면 바꾼 이름을, 아니면 '' 를 돌려줌 */
+  function guessKoreanName(name) {
+    if (!/^[A-Za-z]{2,12}$/.test(name)) return '';
+    const k = engToKor(name);
+    return /^[가-힣]{2,5}$/.test(k) ? k : '';
+  }
+
+  /** 알림 창 (확인 버튼만) */
+  function showAlert(text) { return askConfirm(text, { alertOnly: true }); }
+  const TYPE_LABEL = { file: '파일', link: '링크', text: '글' };
+  const TYPE_ICON = { file: '📎', link: '🔗', text: '✏️' };
+
+  /** 작업 여러 개를 최대 limit 개씩 동시에 실행 */
+  async function runPool(list, limit, worker) {
+    let next = 0;
+    const lane = async () => {
+      while (next < list.length) {
+        const k = next++;
+        await worker(list[k], k);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, list.length) }, lane));
+  }
+
+  /** '2026-12-01 13:20:05' → '12-01 13:20' */
+  function shortTime(t) { return String(t || '').slice(5, 16); }
+
+  /** google.script.run 을 Promise 로 감싸기 */
+  function run(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(err => reject(err instanceof Error ? err : new Error(String(err && err.message || err))))
+        [fn](...args);
+    });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function errText(e) {
+    return String(e && e.message || e).replace(/^(Error|Exception):\s*/, '');
+  }
+
+  function setMsg(el, text, kind) {
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'msg ' + (kind || 'info');
+  }
+
+  function splitList(s) {
+    return String(s || '').split(/[,\s]+/).map(x => x.trim().toLowerCase().replace(/^\*?\./, '')).filter(Boolean);
+  }
+
+  function safeUrl(u) { return /^https?:\/{2}/i.test(String(u)) ? String(u) : '#'; }
+
+  function fmtDeadline(s) {
+    if (!s) return '마감 없음';
+    const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!m) return s;
+    const w = '일월화수목금토'[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+    return `${+m[2]}월 ${+m[3]}일(${w}) ${m[4]}:${m[5]}`;
+  }
+
+  /** 제출 항목의 허용 형식 설명 */
+  function allowedText(item) {
+    const list = item.allowed ? item.allowed.split(',').join(', ') : '';
+    if (item.type === 'file') return list || '모든 파일';
+    if (item.type === 'link') return list || '모든 사이트';
+    return '직접 작성';
+  }
+</script>
