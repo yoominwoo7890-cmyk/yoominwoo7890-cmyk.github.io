@@ -81,8 +81,8 @@
   .copy-row input{margin:0}
   .list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
   .list-head h2{margin:0}
-  .seg{display:flex;gap:6px}
-  .seg label{flex:1;margin:0;text-align:center;padding:9px 6px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600;position:relative}
+  .seg{display:flex;flex-wrap:wrap;gap:6px}
+  .seg label{flex:1 1 0;min-width:84px;white-space:nowrap;margin:0;text-align:center;padding:9px 6px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:600;position:relative}
   .seg input{position:absolute;opacity:0;pointer-events:none}
   .seg label:has(input:checked){background:var(--primary);border-color:var(--primary);color:#fff}
   .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
@@ -138,6 +138,9 @@
   .item-status.ok{color:var(--ok)}
   .item-box textarea,.item-box input[type=url]{margin-top:0;margin-bottom:8px}
   .item-box .hint{margin:0}
+  .code-input{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"D2Coding",monospace;font-size:13px;line-height:1.45;min-height:180px;tab-size:2}
+  .code-count{font-size:12px;color:var(--muted);text-align:right;margin:-4px 0 8px}
+  .code-count.over{color:var(--err);font-weight:700}
   .submit-row{margin-top:14px;display:flex;flex-direction:column;align-items:flex-start}
   .submit-row .hint{margin:8px 0 0}
   .login{max-width:420px;margin:40px auto 0;padding:26px}
@@ -204,9 +207,9 @@
   const $ = id => document.getElementById(id);
 
   /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
-  const APP_VERSION = '5';
+  const APP_VERSION = '6';
   const VERSION_MSG = '서버(Apps Script)와 학생 페이지의 버전이 다릅니다. 선생님께 알려 주세요.\n(선생님: 최신 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 새 버전]으로 배포하거나, GitHub의 submit 페이지를 최신으로 올려 주세요)';
-  function checkVersion(v) { if (v !== APP_VERSION) throw new Error(VERSION_MSG); }
+  function checkVersion(v) { if (!(Number(v) >= 5)) throw new Error(VERSION_MSG); }
 
   /** 화면 오류를 숨기지 않고 맨 위에 표시 (원인 파악용) */
   function showFatal(msg) {
@@ -297,8 +300,9 @@
 
   /** 알림 창 (확인 버튼만) */
   function showAlert(text) { return askConfirm(text, { alertOnly: true }); }
-  const TYPE_LABEL = { file: '파일', link: '링크', text: '글' };
-  const TYPE_ICON = { file: '📎', link: '🔗', text: '✏️' };
+  const TYPE_LABEL = { file: '파일', link: '링크', text: '글', html: 'HTML 코드' };
+  const TYPE_ICON = { file: '📎', link: '🔗', text: '✏️', html: '💻' };
+  const HTML_MAX_MB = 25;   // 'HTML 코드' 항목 최대 용량 (UTF-8 기준, 서버와 같게)
 
   /** 작업 여러 개를 최대 limit 개씩 동시에 실행 */
   async function runPool(list, limit, worker) {
@@ -381,6 +385,7 @@
     const list = item.allowed ? item.allowed.split(',').join(', ') : '';
     if (item.type === 'file') return list || '모든 파일';
     if (item.type === 'link') return list || '모든 사이트';
+    if (item.type === 'html') return '코드 붙여넣기 · .html 파일로 저장';
     return '직접 작성';
   }
 </script>
@@ -515,6 +520,13 @@
     } else if (it.type === 'link') {
       field = `<input type="url" id="l_${fid}" placeholder="https:\/\/">`;
       hint = (it.allowed ? `허용 사이트: ${allowedText(it)} · ` : '') + '선생님이 볼 수 있도록 공유 설정을 확인하세요.';
+    } else if (it.type === 'html') {
+      // 코드 붙여넣기 칸: 글자 수 제한 없음(용량만 25MB 제한), 자동 수정·맞춤법 끔
+      field = `<textarea id="h_${fid}" class="code-input" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
+                 placeholder="AI가 만들어 준 HTML 코드 전체를 여기에 붙여넣으세요.&#10;(&lt;!DOCTYPE html&gt; 부터 &lt;/html&gt; 까지 모두)"
+                 oninput="htmlCount(this)"></textarea>
+               <div class="code-count" id="hc_${fid}">0자</div>`;
+      hint = `줄바꿈까지 원문 그대로 저장됩니다 · 최대 ${HTML_MAX_MB}MB`;
     } else {
       field = `<textarea id="t_${fid}" lang="ko" rows="6" maxlength="40000" placeholder="여기에 작성하세요."></textarea>`;
       hint = '작성한 글은 제출하면 선생님께 바로 전달됩니다.';
@@ -543,6 +555,37 @@
         ${a.closed ? '' : `${field}<p class="hint">${esc(hint)}</p>`}
         ${history}
       </div>`;
+  }
+
+  /* ---------- HTML 코드 칸 도우미 ---------- */
+  function utf8Bytes(s) {
+    return window.TextEncoder ? new TextEncoder().encode(s).length : new Blob([s]).size;
+  }
+  function fmtSize(bytes) {
+    return bytes < 1048576 ? (bytes / 1024).toFixed(1) + 'KB' : (bytes / 1048576).toFixed(2) + 'MB';
+  }
+  /** 붙여넣은 코드의 글자 수·용량 표시 (입력할 때마다 잠깐 기다렸다가 계산) */
+  function htmlCount(el) {
+    clearTimeout(el._countTimer);
+    el._countTimer = setTimeout(() => {
+      const out = $('hc_' + el.id.slice(2));
+      if (!out) return;
+      const bytes = utf8Bytes(el.value);
+      const over = bytes > HTML_MAX_MB * 1048576;
+      out.textContent = `${el.value.length.toLocaleString()}자 · ${fmtSize(bytes)} / 최대 ${HTML_MAX_MB}MB` + (over ? ' — 용량 초과' : '');
+      out.className = 'code-count' + (over ? ' over' : '');
+    }, 150);
+  }
+  /** 다시 그린 카드에 입력값 되돌리기 */
+  function restoreInputs(a, keep) {
+    const prefix = { link: 'l_', text: 't_', html: 'h_' };
+    Object.keys(keep).forEach(itemId => {
+      const it = a.items.find(x => x.id === itemId);
+      const el = it && prefix[it.type] && $(prefix[it.type] + a.id + '_' + itemId);
+      if (!el) return;
+      el.value = keep[itemId];
+      if (it.type === 'html') htmlCount(el);
+    });
   }
 
   /* ---------- 제출 ---------- */
@@ -581,6 +624,14 @@
           tasks.push({ item: it, content: v });
           filled = true;
         }
+      } else if (it.type === 'html') {
+        const raw = $('h_' + fid).value;   // 원문 그대로 (앞뒤 공백·줄바꿈 유지)
+        if (raw.trim()) {
+          const bytes = utf8Bytes(raw);
+          if (bytes > HTML_MAX_MB * 1048576) throw new Error(`[${it.label}] 코드가 너무 큽니다. (현재 ${fmtSize(bytes)}, 최대 ${HTML_MAX_MB}MB)`);
+          tasks.push({ item: it, content: raw });
+          filled = true;
+        }
       } else {
         const v = $('t_' + fid).value.trim();
         if (v) { tasks.push({ item: it, content: v }); filled = true; }
@@ -616,6 +667,7 @@
     const total = plan.tasks.length;
     let done = 0;
     const errors = [];
+    const failedIds = new Set();
     let lateN = 0;
     const show = () => setMsg(msg, `제출 중… ${done}/${total} 완료`);
     show();
@@ -633,19 +685,26 @@
         if (res && res.late) lateN++;
       } catch (e) {
         errors.push(`[${t.item.label}] ${t.file ? t.file.name + ' — ' : ''}${errText(e)}`);
+        failedIds.add(t.item.id);
       }
       done++;
       show();
     });
 
+    // 실패한 항목에 입력·붙여넣은 내용은 다시 그린 뒤에도 그대로 남겨 둠
+    const keep = {};
+    plan.tasks.forEach(t => { if (!t.file && failedIds.has(t.item.id)) keep[t.item.id] = t.content; });
+
     try { a.mine = await run('getMySubmissions', a.id, me.id, me.name); } catch (e) { /* 다음 새로고침 때 반영 */ }
     rerenderCard(a);
+    restoreInputs(a, keep);
 
     const m = $('m_' + id);
     if (!errors.length) {
-      setMsg(m, `✅ ${total}건을 제출했습니다.` + (lateN ? ' (마감 후 제출이라 지각으로 기록되었습니다)' : ''), 'ok');
+      setMsg(m, '✅ 제출 완료' + (total > 1 ? ` (${total}건)` : '') + (lateN ? ' · 마감 후 제출이라 지각으로 기록되었습니다' : ''), 'ok');
     } else {
-      setMsg(m, `${total - errors.length}건 제출 완료, ${errors.length}건 실패 (실패한 항목만 다시 제출하세요)\n` + errors.join('\n'), 'error');
+      const kept = Object.keys(keep).length ? '\n입력·붙여넣은 내용은 그대로 남겨 두었습니다. 확인 후 다시 제출하세요.' : '';
+      setMsg(m, `${total - errors.length}건 제출 완료, ${errors.length}건 실패\n` + errors.join('\n') + kept, 'error');
     }
   }
 </script>
