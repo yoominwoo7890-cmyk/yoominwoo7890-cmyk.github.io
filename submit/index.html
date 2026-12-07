@@ -107,6 +107,15 @@
   .btn.danger-fill{background:var(--err);border-color:var(--err);color:#fff}
   .btn.danger-fill:hover{background:#b91c1c}
 
+  /* 시뮬레이션 실행 화면 */
+  .sim{position:fixed;inset:0;z-index:90;background:#fff;display:flex;flex-direction:column}
+  .sim-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:#f8f9fc}
+  .sim-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sim iframe{flex:1;width:100%;border:0;background:#fff}
+  .sim-nav{display:flex;align-items:center;gap:6px}
+  .sim-title{flex:1}
+  .run-btn{margin-left:4px;padding:3px 9px}
+
   /* 확인 창 */
   .dlg{position:fixed;inset:0;z-index:100;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
   .dlg-box{background:#fff;border-radius:14px;width:100%;max-width:440px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
@@ -120,7 +129,8 @@
   .item-no{font-weight:700;font-size:13px;color:var(--primary-d)}
   .icon-btn{border:1px solid var(--line);background:#fff;border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:13px;color:var(--muted)}
   .icon-btn:hover{background:#f3f4f6;color:var(--text)}
-  .item-row .seg{margin-bottom:12px}
+  .item-row .seg{margin-bottom:6px}
+  .item-row .seg-hint{margin:0 0 12px}
   .item-row .chips{margin-bottom:6px}
   .item-row .hint{margin:0 0 10px}
   .two{display:grid;grid-template-columns:1fr 120px;gap:8px}
@@ -141,6 +151,10 @@
   .code-input{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"D2Coding",monospace;font-size:13px;line-height:1.45;min-height:180px;tab-size:2}
   .code-count{font-size:12px;color:var(--muted);text-align:right;margin:-4px 0 8px}
   .code-count.over{color:var(--err);font-weight:700}
+  .method + .method{margin-top:12px}
+  .method.multi{border-left:3px solid var(--primary-l);padding-left:10px}
+  .method-label{font-size:13px;font-weight:700;color:var(--primary-d);margin-bottom:6px}
+  .method-guide{margin:-4px 0 10px}
   .submit-row{margin-top:14px;display:flex;flex-direction:column;align-items:flex-start}
   .submit-row .hint{margin:8px 0 0}
   .login{max-width:420px;margin:40px auto 0;padding:26px}
@@ -207,7 +221,7 @@
   const $ = id => document.getElementById(id);
 
   /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
-  const APP_VERSION = '6';
+  const APP_VERSION = '7';
   const VERSION_MSG = '서버(Apps Script)와 학생 페이지의 버전이 다릅니다. 선생님께 알려 주세요.\n(선생님: 최신 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 새 버전]으로 배포하거나, GitHub의 submit 페이지를 최신으로 올려 주세요)';
   function checkVersion(v) { if (!(Number(v) >= 5)) throw new Error(VERSION_MSG); }
 
@@ -380,13 +394,27 @@
     return `${+m[2]}월 ${+m[3]}일(${w}) ${m[4]}:${m[5]}`;
   }
 
-  /** 제출 항목의 허용 형식 설명 */
-  function allowedText(item) {
-    const list = item.allowed ? item.allowed.split(',').join(', ') : '';
-    if (item.type === 'file') return list || '모든 파일';
-    if (item.type === 'link') return list || '모든 사이트';
-    if (item.type === 'html') return '코드 붙여넣기 · .html 파일로 저장';
+  /** 항목이 받는 제출 방식 목록 (예전 서버는 type 하나만 보냄) */
+  function typesOf(item) {
+    return Array.isArray(item.types) && item.types.length ? item.types : [item.type || 'file'];
+  }
+  /** 링크 허용 사이트 (예전 서버는 링크 항목의 사이트를 allowed 에 담아 보냄) */
+  function domainsOf(item) {
+    return item.domains != null ? String(item.domains) : (item.type === 'link' ? String(item.allowed || '') : '');
+  }
+  /** 방식별 허용 형식 설명 */
+  function allowedText(item, t) {
+    t = t || typesOf(item)[0];
+    if (t === 'file') return item.allowed ? item.allowed.split(',').join(', ') : '모든 파일';
+    if (t === 'link') { const d = domainsOf(item); return d ? d.split(',').join(', ') : '모든 사이트'; }
+    if (t === 'html') return '코드 붙여넣기 · .html 파일로 저장';
     return '직접 작성';
+  }
+  /** 항목의 제출 방식 요약. 예) 파일(pdf, 10MB) / 링크(모든 사이트) */
+  function waysText(item) {
+    return typesOf(item).map(t =>
+      t === 'file' ? `파일(${allowedText(item, 'file')}, ${item.maxMb}MB)` :
+      t === 'link' ? `링크(${allowedText(item, 'link')})` : TYPE_LABEL[t]).join(' / ');
   }
 </script>
 
@@ -508,36 +536,51 @@
       </article>`;
   }
 
+  /** 방식 하나의 입력 칸 + 안내 */
+  function methodField(it, t, fid) {
+    if (t === 'file') {
+      const accept = it.allowed ? it.allowed.split(',').map(e => '.' + e).join(',') : '';
+      return { field: `<input type="file" id="f_${fid}" multiple ${accept ? `accept="${esc(accept)}"` : ''}>`,
+               hint: `허용 형식: ${allowedText(it, 'file')} · 파일당 최대 ${it.maxMb}MB · 여러 개 선택 가능` };
+    }
+    if (t === 'link') {
+      const d = domainsOf(it);
+      return { field: `<input type="url" id="l_${fid}" placeholder="https:\/\/">`,
+               hint: (d ? `허용 사이트: ${allowedText(it, 'link')} · ` : '') + '선생님이 볼 수 있도록 공유 설정을 확인하세요.' };
+    }
+    if (t === 'html') {
+      // 코드 붙여넣기 칸: 글자 수 제한 없음(용량만 25MB 제한), 자동 수정·맞춤법 끔
+      return { field: `<textarea id="h_${fid}" class="code-input" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
+                 placeholder="AI가 만들어 준 HTML 코드 전체를 여기에 붙여넣으세요.&#10;(&lt;!DOCTYPE html&gt; 부터 &lt;/html&gt; 까지 모두)"
+                 oninput="htmlCount(this)"></textarea>
+               <div class="code-count" id="hc_${fid}">0자</div>`,
+               hint: `줄바꿈까지 원문 그대로 저장됩니다 · 최대 ${HTML_MAX_MB}MB` };
+    }
+    return { field: `<textarea id="t_${fid}" lang="ko" rows="6" maxlength="40000" placeholder="여기에 작성하세요."></textarea>`,
+             hint: '작성한 글은 제출하면 선생님께 바로 전달됩니다.' };
+  }
+
   function itemHtml(a, it, n) {
     const subs = subsOf(a, it);
     const fid = `${a.id}_${it.id}`;
-    let field = '', hint = '';
+    const types = typesOf(it);
+    const multi = types.length > 1;
 
-    if (it.type === 'file') {
-      const accept = it.allowed ? it.allowed.split(',').map(e => '.' + e).join(',') : '';
-      field = `<input type="file" id="f_${fid}" multiple ${accept ? `accept="${esc(accept)}"` : ''}>`;
-      hint = `허용 형식: ${allowedText(it)} · 파일당 최대 ${it.maxMb}MB · 여러 개 선택 가능`;
-    } else if (it.type === 'link') {
-      field = `<input type="url" id="l_${fid}" placeholder="https:\/\/">`;
-      hint = (it.allowed ? `허용 사이트: ${allowedText(it)} · ` : '') + '선생님이 볼 수 있도록 공유 설정을 확인하세요.';
-    } else if (it.type === 'html') {
-      // 코드 붙여넣기 칸: 글자 수 제한 없음(용량만 25MB 제한), 자동 수정·맞춤법 끔
-      field = `<textarea id="h_${fid}" class="code-input" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
-                 placeholder="AI가 만들어 준 HTML 코드 전체를 여기에 붙여넣으세요.&#10;(&lt;!DOCTYPE html&gt; 부터 &lt;/html&gt; 까지 모두)"
-                 oninput="htmlCount(this)"></textarea>
-               <div class="code-count" id="hc_${fid}">0자</div>`;
-      hint = `줄바꿈까지 원문 그대로 저장됩니다 · 최대 ${HTML_MAX_MB}MB`;
-    } else {
-      field = `<textarea id="t_${fid}" lang="ko" rows="6" maxlength="40000" placeholder="여기에 작성하세요."></textarea>`;
-      hint = '작성한 글은 제출하면 선생님께 바로 전달됩니다.';
-    }
+    // 방식이 여러 개면 방식마다 작은 제목을 붙여 칸을 나눔
+    const fields = types.map(t => {
+      const m = methodField(it, t, fid);
+      return `<div class="method${multi ? ' multi' : ''}">
+          ${multi ? `<div class="method-label">${TYPE_ICON[t]} ${TYPE_LABEL[t]}</div>` : ''}
+          ${m.field}<p class="hint">${esc(m.hint)}</p>
+        </div>`;
+    }).join('');
 
     const history = subs.length ? `
       <details class="history">
         <summary>제출 기록 ${subs.length}건</summary>
         <ul>${subs.map(s => {
           const what = s.fileName ? s.fileName : (s.content.length > 60 ? s.content.slice(0, 60) + '…' : s.content);
-          return `<li><span class="muted">${esc(s.time)}</span>${s.late ? ' <span class="badge err">지각</span>' : ''} · ${esc(what)}</li>`;
+          return `<li><span class="muted">${esc(s.time)}</span>${s.late ? ' <span class="badge err">지각</span>' : ''}${multi ? ' · ' + esc(s.type) : ''} · ${esc(what)}</li>`;
         }).join('')}</ul>
       </details>` : '';
 
@@ -547,12 +590,13 @@
           <div class="left">
             <span class="num">${n + 1}</span>
             <strong>${esc(it.label)}</strong>
-            <span class="badge blue">${TYPE_ICON[it.type]} ${TYPE_LABEL[it.type]}</span>
+            ${types.map(t => `<span class="badge blue">${TYPE_ICON[t]} ${TYPE_LABEL[t]}</span>`).join('')}
             <span class="badge">${it.required ? '필수' : '선택'}</span>
           </div>
           <span class="item-status ${subs.length ? 'ok' : ''}">${subs.length ? '✅ 제출됨 · ' + esc(shortTime(subs[0].time)) + (subs[0].late ? ' (지각)' : '') : '미제출'}</span>
         </div>
-        ${a.closed ? '' : `${field}<p class="hint">${esc(hint)}</p>`}
+        ${multi && !a.closed ? '<p class="hint method-guide">아래 방식 중 편한 것으로 내세요. 여러 개를 함께 내도 됩니다.</p>' : ''}
+        ${a.closed ? '' : fields}
         ${history}
       </div>`;
   }
@@ -579,12 +623,12 @@
   /** 다시 그린 카드에 입력값 되돌리기 */
   function restoreInputs(a, keep) {
     const prefix = { link: 'l_', text: 't_', html: 'h_' };
-    Object.keys(keep).forEach(itemId => {
-      const it = a.items.find(x => x.id === itemId);
-      const el = it && prefix[it.type] && $(prefix[it.type] + a.id + '_' + itemId);
+    Object.keys(keep).forEach(key => {
+      const [method, itemId] = key.split(':');
+      const el = prefix[method] && $(prefix[method] + a.id + '_' + itemId);
       if (!el) return;
-      el.value = keep[itemId];
-      if (it.type === 'html') htmlCount(el);
+      el.value = keep[key];
+      if (method === 'html') htmlCount(el);
     });
   }
 
@@ -604,37 +648,41 @@
     for (const it of a.items) {
       const fid = `${a.id}_${it.id}`;
       const already = subsOf(a, it).length > 0;
+      const types = typesOf(it);
       let filled = false;
 
-      if (it.type === 'file') {
-        const files = [...$('f_' + fid).files];
-        const allowed = it.allowed ? it.allowed.split(',') : [];
-        for (const f of files) {
-          const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
-          if (allowed.length && !allowed.includes(ext)) throw new Error(`[${it.label}] '${f.name}'은(는) 허용되지 않는 형식입니다. (허용: ${allowedText(it)})`);
-          if (f.size === 0) throw new Error(`[${it.label}] '${f.name}'은(는) 빈 파일입니다.`);
-          if (f.size > it.maxMb * 1024 * 1024) throw new Error(`[${it.label}] '${f.name}'의 용량이 너무 큽니다. (최대 ${it.maxMb}MB)`);
-          tasks.push({ item: it, file: f });
+      for (const t of types) {
+        const tag = types.length > 1 ? `[${it.label} · ${TYPE_LABEL[t]}]` : `[${it.label}]`;
+        if (t === 'file') {
+          const files = [...$('f_' + fid).files];
+          const allowed = it.allowed ? it.allowed.split(',') : [];
+          for (const f of files) {
+            const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+            if (allowed.length && !allowed.includes(ext)) throw new Error(`${tag} '${f.name}'은(는) 허용되지 않는 형식입니다. (허용: ${allowedText(it, 'file')})`);
+            if (f.size === 0) throw new Error(`${tag} '${f.name}'은(는) 빈 파일입니다.`);
+            if (f.size > it.maxMb * 1024 * 1024) throw new Error(`${tag} '${f.name}'의 용량이 너무 큽니다. (최대 ${it.maxMb}MB)`);
+            tasks.push({ item: it, method: t, file: f });
+          }
+          if (files.length) filled = true;
+        } else if (t === 'link') {
+          const v = $('l_' + fid).value.trim();
+          if (v) {
+            if (!/^https?:\/\/\S+$/i.test(v)) throw new Error(`${tag} http:\/\/ 또는 https:\/\/로 시작하는 링크를 입력하세요.`);
+            tasks.push({ item: it, method: t, content: v });
+            filled = true;
+          }
+        } else if (t === 'html') {
+          const raw = $('h_' + fid).value;   // 원문 그대로 (앞뒤 공백·줄바꿈 유지)
+          if (raw.trim()) {
+            const bytes = utf8Bytes(raw);
+            if (bytes > HTML_MAX_MB * 1048576) throw new Error(`${tag} 코드가 너무 큽니다. (현재 ${fmtSize(bytes)}, 최대 ${HTML_MAX_MB}MB)`);
+            tasks.push({ item: it, method: t, content: raw });
+            filled = true;
+          }
+        } else {
+          const v = $('t_' + fid).value.trim();
+          if (v) { tasks.push({ item: it, method: t, content: v }); filled = true; }
         }
-        filled = files.length > 0;
-      } else if (it.type === 'link') {
-        const v = $('l_' + fid).value.trim();
-        if (v) {
-          if (!/^https?:\/\/\S+$/i.test(v)) throw new Error(`[${it.label}] http:\/\/ 또는 https:\/\/로 시작하는 링크를 입력하세요.`);
-          tasks.push({ item: it, content: v });
-          filled = true;
-        }
-      } else if (it.type === 'html') {
-        const raw = $('h_' + fid).value;   // 원문 그대로 (앞뒤 공백·줄바꿈 유지)
-        if (raw.trim()) {
-          const bytes = utf8Bytes(raw);
-          if (bytes > HTML_MAX_MB * 1048576) throw new Error(`[${it.label}] 코드가 너무 큽니다. (현재 ${fmtSize(bytes)}, 최대 ${HTML_MAX_MB}MB)`);
-          tasks.push({ item: it, content: raw });
-          filled = true;
-        }
-      } else {
-        const v = $('t_' + fid).value.trim();
-        if (v) { tasks.push({ item: it, content: v }); filled = true; }
       }
 
       if (filled && already) resubmit.push(it.label);
@@ -675,7 +723,7 @@
     // 여러 항목·여러 파일을 동시에(최대 PARALLEL개씩) 업로드
     await runPool(plan.tasks, PARALLEL, async t => {
       try {
-        const payload = { assignmentId: a.id, itemId: t.item.id, studentId: me.id, name: me.name };
+        const payload = { assignmentId: a.id, itemId: t.item.id, method: t.method, studentId: me.id, name: me.name };
         if (t.file) {
           payload.file = { name: t.file.name, mimeType: t.file.type, data: await readAsBase64(t.file) };
         } else {
@@ -685,7 +733,7 @@
         if (res && res.late) lateN++;
       } catch (e) {
         errors.push(`[${t.item.label}] ${t.file ? t.file.name + ' — ' : ''}${errText(e)}`);
-        failedIds.add(t.item.id);
+        failedIds.add(t.method + ':' + t.item.id);
       }
       done++;
       show();
@@ -693,7 +741,7 @@
 
     // 실패한 항목에 입력·붙여넣은 내용은 다시 그린 뒤에도 그대로 남겨 둠
     const keep = {};
-    plan.tasks.forEach(t => { if (!t.file && failedIds.has(t.item.id)) keep[t.item.id] = t.content; });
+    plan.tasks.forEach(t => { const k = t.method + ':' + t.item.id; if (!t.file && failedIds.has(k)) keep[k] = t.content; });
 
     try { a.mine = await run('getMySubmissions', a.id, me.id, me.name); } catch (e) { /* 다음 새로고침 때 반영 */ }
     rerenderCard(a);
