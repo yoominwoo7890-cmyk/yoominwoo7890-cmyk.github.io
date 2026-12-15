@@ -113,6 +113,7 @@
   .sim-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sim iframe{flex:1;width:100%;border:0;background:#fff}
   .sim-nav{display:flex;align-items:center;gap:6px}
+  .sim-err{padding:8px 14px;background:var(--err-bg);color:var(--err);font-size:13px;font-weight:600;border-bottom:1px solid #f5c2c2;word-break:break-word}
   .sim-title{flex:1}
   .run-btn{margin-left:4px;padding:3px 9px}
 
@@ -221,7 +222,7 @@
   const $ = id => document.getElementById(id);
 
   /** 코드 버전: Code.gs 의 APP_VERSION 과 같아야 합니다 */
-  const APP_VERSION = '7';
+  const APP_VERSION = '9';
   const VERSION_MSG = '서버(Apps Script)와 학생 페이지의 버전이 다릅니다. 선생님께 알려 주세요.\n(선생님: 최신 Code.gs를 붙여 넣고 [배포 → 배포 관리 → 새 버전]으로 배포하거나, GitHub의 submit 페이지를 최신으로 올려 주세요)';
   function checkVersion(v) { if (!(Number(v) >= 5)) throw new Error(VERSION_MSG); }
 
@@ -317,6 +318,7 @@
   const TYPE_LABEL = { file: '파일', link: '링크', text: '글', html: 'HTML 코드' };
   const TYPE_ICON = { file: '📎', link: '🔗', text: '✏️', html: '💻' };
   const HTML_MAX_MB = 25;   // 'HTML 코드' 항목 최대 용량 (UTF-8 기준, 서버와 같게)
+  const TEXT_MAX_MB = 25;   // '글' 항목 최대 용량 (UTF-8 기준, 서버와 같게)
 
   /** 작업 여러 개를 최대 limit 개씩 동시에 실행 */
   async function runPool(list, limit, worker) {
@@ -408,7 +410,7 @@
     if (t === 'file') return item.allowed ? item.allowed.split(',').join(', ') : '모든 파일';
     if (t === 'link') { const d = domainsOf(item); return d ? d.split(',').join(', ') : '모든 사이트'; }
     if (t === 'html') return '코드 붙여넣기 · .html 파일로 저장';
-    return '직접 작성';
+    return '직접 작성 · .txt 파일로 저장';
   }
   /** 항목의 제출 방식 요약. 예) 파일(pdf, 10MB) / 링크(모든 사이트) */
   function waysText(item) {
@@ -552,12 +554,15 @@
       // 코드 붙여넣기 칸: 글자 수 제한 없음(용량만 25MB 제한), 자동 수정·맞춤법 끔
       return { field: `<textarea id="h_${fid}" class="code-input" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"
                  placeholder="AI가 만들어 준 HTML 코드 전체를 여기에 붙여넣으세요.&#10;(&lt;!DOCTYPE html&gt; 부터 &lt;/html&gt; 까지 모두)"
-                 oninput="htmlCount(this)"></textarea>
-               <div class="code-count" id="hc_${fid}">0자</div>`,
+                 oninput="sizeCount(this, HTML_MAX_MB)"></textarea>
+               <div class="code-count" id="h_${fid}_cnt">0자</div>`,
                hint: `줄바꿈까지 원문 그대로 저장됩니다 · 최대 ${HTML_MAX_MB}MB` };
     }
-    return { field: `<textarea id="t_${fid}" lang="ko" rows="6" maxlength="40000" placeholder="여기에 작성하세요."></textarea>`,
-             hint: '작성한 글은 제출하면 선생님께 바로 전달됩니다.' };
+    // 글: 글자 수 제한 없음(용량만 25MB). 선생님 드라이브에 .txt 파일로 저장됨
+    return { field: `<textarea id="t_${fid}" lang="ko" rows="6" placeholder="여기에 작성하거나 붙여넣으세요."
+                 oninput="sizeCount(this, TEXT_MAX_MB)"></textarea>
+               <div class="code-count" id="t_${fid}_cnt">0자</div>`,
+             hint: `작성한 글은 제출하면 선생님께 파일로 전달됩니다 · 글자 수 제한 없음 (최대 ${TEXT_MAX_MB}MB)` };
   }
 
   function itemHtml(a, it, n) {
@@ -608,15 +613,15 @@
   function fmtSize(bytes) {
     return bytes < 1048576 ? (bytes / 1024).toFixed(1) + 'KB' : (bytes / 1048576).toFixed(2) + 'MB';
   }
-  /** 붙여넣은 코드의 글자 수·용량 표시 (입력할 때마다 잠깐 기다렸다가 계산) */
-  function htmlCount(el) {
+  /** 입력한 글·코드의 글자 수·용량 표시 (입력할 때마다 잠깐 기다렸다가 계산) */
+  function sizeCount(el, maxMb) {
     clearTimeout(el._countTimer);
     el._countTimer = setTimeout(() => {
-      const out = $('hc_' + el.id.slice(2));
+      const out = $(el.id + '_cnt');
       if (!out) return;
       const bytes = utf8Bytes(el.value);
-      const over = bytes > HTML_MAX_MB * 1048576;
-      out.textContent = `${el.value.length.toLocaleString()}자 · ${fmtSize(bytes)} / 최대 ${HTML_MAX_MB}MB` + (over ? ' — 용량 초과' : '');
+      const over = bytes > maxMb * 1048576;
+      out.textContent = `${el.value.length.toLocaleString()}자 · ${fmtSize(bytes)} / 최대 ${maxMb}MB` + (over ? ' — 용량 초과' : '');
       out.className = 'code-count' + (over ? ' over' : '');
     }, 150);
   }
@@ -628,7 +633,8 @@
       const el = prefix[method] && $(prefix[method] + a.id + '_' + itemId);
       if (!el) return;
       el.value = keep[key];
-      if (method === 'html') htmlCount(el);
+      if (method === 'html') sizeCount(el, HTML_MAX_MB);
+      if (method === 'text') sizeCount(el, TEXT_MAX_MB);
     });
   }
 
@@ -680,8 +686,13 @@
             filled = true;
           }
         } else {
-          const v = $('t_' + fid).value.trim();
-          if (v) { tasks.push({ item: it, method: t, content: v }); filled = true; }
+          const raw = $('t_' + fid).value;   // 작성한 원문 그대로 (드라이브 .txt 파일로 저장)
+          if (raw.trim()) {
+            const bytes = utf8Bytes(raw);
+            if (bytes > TEXT_MAX_MB * 1048576) throw new Error(`${tag} 글이 너무 깁니다. (현재 ${fmtSize(bytes)}, 최대 ${TEXT_MAX_MB}MB)`);
+            tasks.push({ item: it, method: t, content: raw });
+            filled = true;
+          }
         }
       }
 
