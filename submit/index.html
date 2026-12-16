@@ -113,6 +113,7 @@
   .sim-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sim iframe{flex:1;width:100%;border:0;background:#fff}
   .sim-nav{display:flex;align-items:center;gap:6px}
+  .sim-loading{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:15px;font-weight:600;background:#fafbfd}
   .sim-err{padding:8px 14px;background:var(--err-bg);color:var(--err);font-size:13px;font-weight:600;border-bottom:1px solid #f5c2c2;word-break:break-word}
   .sim-title{flex:1}
   .run-btn{margin-left:4px;padding:3px 9px}
@@ -638,6 +639,32 @@
     });
   }
 
+  /* ---------- 제출 자동 재시도 ----------
+   * 같은 순간에 제출이 몰리면 Apps Script 동시 실행 한도(사용자당 30개) 등에 걸려 실패할 수 있습니다.
+   * 이런 '잠깐 바빠서 생긴' 오류일 때만 몇 초 간격으로 최대 4번(약 30초) 다시 보냅니다.
+   * (허용 안 된 형식·마감·용량 초과 같은 오류는 다시 보내도 같으므로 바로 알려 줌)
+   */
+  const RETRY_DELAYS = [2000, 4000, 8000, 14000];
+  const RETRYABLE = /too many|simultaneous|invoked|rate limit|exceeded|lock|잠금|동시에|너무 많은|시간 초과|timed? ?out|제출 기록을 저장하지 못했습니다|서버에 연결하지 못했습니다|서버 응답을 읽지 못했습니다|networkerror|network error|http 0|failed to fetch|server error|서버 오류가 발생/i;
+
+  async function submitWithRetry(payload, onRetryStart, onRetryEnd) {
+    for (let i = 0; ; i++) {
+      try {
+        const res = await run('submitAssignment', payload);
+        if (i > 0) onRetryEnd();
+        return res;
+      } catch (e) {
+        if (i >= RETRY_DELAYS.length || !RETRYABLE.test(errText(e))) {
+          if (i > 0) onRetryEnd();
+          throw e;
+        }
+        if (i === 0) onRetryStart();
+        // 학생마다 다시 보내는 시각이 겹치지 않도록 조금씩 흩뜨림
+        await new Promise(r => setTimeout(r, RETRY_DELAYS[i] + Math.floor(Math.random() * 1500)));
+      }
+    }
+  }
+
   /* ---------- 제출 ---------- */
   function readAsBase64(file) {
     return new Promise((resolve, reject) => {
@@ -728,7 +755,9 @@
     const errors = [];
     const failedIds = new Set();
     let lateN = 0;
-    const show = () => setMsg(msg, `제출 중… ${done}/${total} 완료`);
+    let retrying = 0;   // 서버가 바빠 자동으로 다시 시도하는 중인 개수
+    const show = () => setMsg(msg, `제출 중… ${done}/${total} 완료` +
+      (retrying ? '\n서버에 제출이 몰려 자동으로 다시 시도하고 있어요. 창을 닫지 말고 잠시만 기다려 주세요.' : ''));
     show();
 
     // 여러 항목·여러 파일을 동시에(최대 PARALLEL개씩) 업로드
@@ -740,7 +769,7 @@
         } else {
           payload.content = t.content;
         }
-        const res = await run('submitAssignment', payload);
+        const res = await submitWithRetry(payload, () => { retrying++; show(); }, () => { retrying--; show(); });
         if (res && res.late) lateN++;
       } catch (e) {
         errors.push(`[${t.item.label}] ${t.file ? t.file.name + ' — ' : ''}${errText(e)}`);
