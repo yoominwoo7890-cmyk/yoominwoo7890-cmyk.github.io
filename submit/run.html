@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- 과제 제출함 — 시뮬레이션 실행 화면 (GitHub Pages: submit/run.html)
+     교사 페이지 안에서 시뮬레이션의 스크립트가 실행되지 않을 때, 교사 페이지가 자동으로 이 화면을 띄웁니다.
+     주소: run.html#f=<드라이브 파일 ID>
+     학생 코드는 선생님 드라이브에서 읽어 오며(이 저장소에는 저장되지 않음), 격리된 칸(sandbox)에서 실행됩니다. -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>시뮬레이션 실행</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body { display: flex; flex-direction: column; background: #fff; color: #1f2430;
+           font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+    .msg { margin: 40px auto; max-width: 560px; padding: 18px 20px; border-radius: 12px; line-height: 1.6; white-space: pre-line; }
+    .msg.info { color: #6b7280; text-align: center; }
+    .msg.error { background: #fdecec; color: #b91c1c; border: 1px solid #f5c2c2; }
+    .err { padding: 8px 14px; background: #fdecec; color: #b91c1c; font-size: 13px; font-weight: 600;
+           border-bottom: 1px solid #f5c2c2; word-break: break-word; }
+    iframe { flex: 1; width: 100%; border: 0; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="err" id="err" hidden></div>
+  <div class="msg info" id="msg">시뮬레이션을 불러오는 중…</div>
+  <iframe id="sim" title="학생 시뮬레이션" hidden
+          sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups allow-downloads"></iframe>
+
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      var msg = document.getElementById('msg');
+      var frame = document.getElementById('sim');
+      var errBox = document.getElementById('err');
+
+      // 학생 코드 앞에 붙이는 도우미: 저장소(localStorage 등) 대체 + 오류 알림
+      var SHIM = '<script>(function(){' +
+        'function mem(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},' +
+        'setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},' +
+        'key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}' +
+        '["localStorage","sessionStorage"].forEach(function(n){try{window[n].length}catch(e){' +
+        'try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(e2){}}});' +
+        'function send(m){try{parent.postMessage({__sim:1,msg:String(m)},"*")}catch(e){}}' +
+        'window.addEventListener("error",function(e){send((e.message||"오류")+(e.lineno?" (줄 "+e.lineno+")":""))});' +
+        'window.addEventListener("unhandledrejection",function(e){var r=e.reason;send(r&&r.message?r.message:r)});' +
+        '})();<\/script>';
+      function withShim(code) {
+        var m = String(code).match(/^\s*<!doctype[^>]*>/i);
+        return m ? m[0] + SHIM + code.slice(m[0].length) : SHIM + code;
+      }
+      window.addEventListener('message', function (e) {
+        if (e.source !== frame.contentWindow || !e.data || !e.data.__sim || !e.data.msg) return;
+        if (errBox.hidden) errBox.textContent = '⚠️ 이 시뮬레이션 코드에서 오류가 났습니다: ' + e.data.msg;
+        errBox.hidden = false;
+      });
+
+      function fail(text) {
+        msg.className = 'msg error';
+        msg.textContent = text;
+        msg.hidden = false;
+        frame.hidden = true;
+      }
+
+      var fileId = new URLSearchParams(location.hash.slice(1)).get('f') || '';
+      var api = String((window.APP_CONFIG && window.APP_CONFIG.API_URL) || '').trim();
+      if (!/^[A-Za-z0-9_-]{10,}$/.test(fileId)) return fail('실행할 파일 정보가 없습니다.\n교사 페이지의 제출 현황에서 ▶ 실행을 눌러 열어 주세요.');
+      if (!/^https:\/{2}script\.google\.com\/\S+\/exec$/.test(api)) return fail('서버 주소가 설정되지 않았습니다.\n(submit/config.js 의 API_URL 을 확인해 주세요)');
+
+      fetch(api, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'getSimulation', payload: { fileId: fileId } })
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (json) {
+          if (!json.ok) {
+            var e = String(json.error || '서버 오류');
+            if (/알 수 없는 요청/.test(e)) e += '\n(Apps Script를 최신 Code.gs로 바꾸고 [배포 관리 → 새 버전]으로 배포해 주세요)';
+            return fail('시뮬레이션을 불러오지 못했습니다.\n' + e);
+          }
+          document.title = (json.data.fileName || '시뮬레이션') + ' — 실행';
+          msg.hidden = true;
+          frame.hidden = false;
+          frame.srcdoc = withShim(json.data.code);
+        })
+        .catch(function () {
+          fail('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        });
+    })();
+  </script>
+</body>
+</html>
