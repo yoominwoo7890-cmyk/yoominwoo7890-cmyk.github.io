@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>녹음 올리기</title>
+<meta name="description" content="녹음을 끝내면 바로 내 구글 드라이브에 올려 주는 웹앱">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1f1e1d);--ink:light-dark(#191817,#f3f1ee);--dim:light-dark(#66615c,#aaa49d);--line:light-dark(#dedad5,#3b3936);--hit:light-dark(#ffe9e3,#46291f);--hot:#ff6b4a}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,input{font:inherit;color:inherit;min-height:46px;border:1px solid var(--line);border-radius:6px;background:transparent;padding:0 16px}button{cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}a{color:inherit}
+.in{max-width:680px;margin:0 auto;padding:0 18px}
+header{background:#161514;color:#f6f3ef;padding:26px 0 24px}
+h1{font-size:34px;line-height:1.1;margin:0 0 4px;letter-spacing:-.02em}#who{margin:0;color:#c8c1b9;font-size:15px}
+#wave{display:block;width:100%;height:130px;margin:14px 0}
+#time{font-size:52px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;margin:0 0 16px}
+#title{width:100%;border-color:#55504b;margin-bottom:12px}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.acts button{border-color:#55504b}
+#go,#end{flex:1 1 100%;min-height:64px;font-size:20px;font-weight:700;background:var(--hot);border:0!important;color:#1b0d08}
+#err{background:var(--hit);padding:14px 0}#err p{margin:0}
+h2{font-size:20px;margin:26px 0 6px}#list{padding-bottom:30px}
+.it{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.it div{flex:1 1 200px}.it b{display:block;font-weight:500}.it small{color:var(--dim);font-size:14px}.it button,.it a{font-size:15px;min-height:44px}.it a{display:inline-flex;align-items:center}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:1 1 100%!important}.bar i{display:block;height:100%;background:var(--hot)}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+#cid{width:100%;margin:6px 0 10px}code{background:var(--hit);padding:1px 5px;border-radius:3px}li{margin:6px 0}.dim{color:var(--dim);font-size:15px}
+</style></head><body>
+<header><div class="in">
+  <h1>녹음 올리기</h1><p id="who">구글 드라이브에 아직 연결하지 않았습니다</p>
+  <canvas id="wave" aria-hidden="true"></canvas>
+  <p id="time" role="timer">0:00</p>
+  <input id="title" placeholder="제목 (선택, 예: 주간 회의)" aria-label="녹음 제목" maxlength="60" autocomplete="off">
+  <div class="acts"><button id="go">녹음하기</button><button id="end" hidden>끝내고 드라이브에 올리기</button><button id="hold" hidden>일시정지</button><button id="drop" hidden>취소</button><button id="link">구글 드라이브 연결</button></div>
+</div></header>
+<section id="err" hidden role="alert"><div class="in"><p></p></div></section>
+<main class="in">
+  <h2>녹음 목록</h2><div id="list"></div>
+  <details id="setup"><summary>처음 설정 (한 번만)</summary>
+    <p>이 앱이 내 드라이브에 파일을 올리려면 구글에서 무료로 발급하는 <b>클라이언트 ID</b>가 필요합니다. 비밀번호나 비밀 키가 아닙니다.</p>
+    <ol>
+      <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">구글 클라우드 콘솔</a>에서 새 프로젝트를 만듭니다.</li>
+      <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a>를 열고 <b>사용</b>을 누릅니다.</li>
+      <li><a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google 인증 플랫폼</a>에서 <b>시작하기</b>를 누르고 앱 이름과 내 이메일을 넣습니다. 대상은 <b>외부</b>로 합니다.</li>
+      <li><b>대상</b> 메뉴의 <b>테스트 사용자</b>에 내 지메일 주소를 추가합니다.</li>
+      <li><b>클라이언트</b> 메뉴에서 <b>클라이언트 만들기 &gt; 웹 애플리케이션</b>을 고르고, <b>승인된 자바스크립트 원본</b>에 <code id="org"></code>을 넣습니다.</li>
+      <li>만들어진 클라이언트 ID(<code>….apps.googleusercontent.com</code>)를 아래에 붙여 넣습니다. 함께 나오는 보안 비밀번호는 쓰지 않으니 넣지 마세요.</li>
+    </ol>
+    <label>클라이언트 ID<input id="cid" autocomplete="off" spellcheck="false" placeholder="1234-abcd.apps.googleusercontent.com"></label><button id="keep">저장</button>
+  </details>
+  <p class="dim">녹음은 내 드라이브의 <b>녹음 올리기</b> 폴더에 저장됩니다. 이 앱은 자기가 올린 파일만 볼 수 있습니다. 올라가기 전까지 녹음은 이 기기에 보관되고, 올라간 것을 확인한 뒤에 지워집니다.</p>
+</main>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script type="module">
+// 클라이언트 ID는 공개해도 되는 값입니다. 여기에 넣어 두면 기기마다 설정하지 않아도 됩니다.
+const CLIENT_ID = '';
+const FOLDER = '녹음 올리기', SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/';
+const $ = id => document.getElementById(id), cv = $('wave');
+const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+const cid = () => CLIENT_ID || ls.get('rec.cid');
+const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+const fail = m => { $('err').hidden = !m; $('err').querySelector('p').textContent = m || ''; };
+const two = n => String(n).padStart(2, '0');
+
+/* ---------- 기기 보관: 1초마다 조각을 저장해서 탭이 닫혀도 남습니다 ---------- */
+const db = new Promise((r, j) => { const q = indexedDB.open('recorder', 1); q.onupgradeneeded = () => { q.result.createObjectStore('items', { keyPath: 'id' }); q.result.createObjectStore('parts', { autoIncrement: true }).createIndex('id', 'id'); }; q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
+const tx = async (names, mode, f) => { const d = await db; return new Promise((r, j) => { const t = d.transaction(names, mode), q = f(t); t.oncomplete = () => r(q?.result); t.onerror = t.onabort = () => j(t.error); }); };
+const put = it => tx('items', 'readwrite', t => t.objectStore('items').put(it));
+const items = async () => (await tx('items', 'readonly', t => t.objectStore('items').getAll())).sort((a, b) => b.id - a.id);
+const addPart = (id, b) => tx('parts', 'readwrite', t => t.objectStore('parts').add({ id, b }));
+const blobOf = async it => new Blob((await tx('parts', 'readonly', t => t.objectStore('parts').index('id').getAll(it.id))).map(x => x.b), { type: it.type });
+const wipe = (id, all) => tx(['items', 'parts'], 'readwrite', t => { const s = t.objectStore('parts'), q = s.index('id').openKeyCursor(IDBKeyRange.only(id)); q.onsuccess = () => { const c = q.result; if (c) { s.delete(c.primaryKey); c.continue(); } }; if (all) t.objectStore('items').delete(id); });
+
+/* ---------- 구글 로그인: 토큰은 메모리에만 두고 약 1시간 뒤 만료됩니다 ---------- */
+let token = '', until = 0, client = null, asking = null;
+const live = () => token && Date.now() < until;
+function ask(choose) {
+  if (asking) return asking;
+  if (!cid()) { $('setup').open = true; $('setup').scrollIntoView({ block: 'start' }); return Promise.reject(Error('먼저 아래 "처음 설정"을 한 번 해 주세요.')); }
+  if (!self.google?.accounts?.oauth2) return Promise.reject(Error('구글 로그인을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'));
+  return asking = new Promise((r, j) => {
+    client = google.accounts.oauth2.initTokenClient({
+      client_id: cid(), scope: SCOPE, login_hint: choose ? undefined : ls.get('rec.mail') || undefined,
+      callback: x => { if (x.error || !x.access_token) return j(Error('구글 연결이 허용되지 않았습니다.')); if (!google.accounts.oauth2.hasGrantedAllScopes(x, SCOPE)) return j(Error('드라이브 권한이 빠졌습니다. 다시 연결하면서 드라이브 항목을 체크해 주세요.')); token = x.access_token; until = Date.now() + (x.expires_in - 120) * 1000; r(); },
+      error_callback: e => j(Error(e.type === 'popup_failed_to_open' ? '구글 창이 막혔습니다. 팝업을 허용한 뒤 "구글 드라이브 연결"을 눌러 주세요.' : '구글 연결을 마치지 않았습니다. "구글 드라이브 연결"을 누르면 이어서 올립니다.'))
+    });
+    client.requestAccessToken({ prompt: choose ? 'select_account' : '' });
+  }).finally(() => { asking = null; });
+}
+async function api(path, o = {}) {
+  const r = await fetch(path.startsWith('http') ? path : API + path, { ...o, headers: { Authorization: 'Bearer ' + token, ...o.headers } });
+  if (r.status === 401) { token = ''; throw Object.assign(Error('구글 연결이 만료되었습니다.'), { auth: true }); }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error.message; } catch {} throw Object.assign(Error(r.status === 403 && /quota/i.test(m) ? '드라이브 저장 공간이 부족합니다.' : r.status === 403 && /has not been used|disabled/i.test(m) ? 'Google Drive API가 꺼져 있습니다. 처음 설정 2번을 확인해 주세요.' : `구글 드라이브 오류 ${r.status} ${m}`), { status: r.status }); }
+  return r;
+}
+async function connected() {
+  const u = (await (await api('drive/v3/about?fields=user(emailAddress)')).json()).user?.emailAddress || '';
+  if (ls.get('rec.mail') !== u) { ls.set('rec.mail', u); ls.set('rec.dir', ''); }
+}
+async function folder() {
+  const id = ls.get('rec.dir');
+  if (id) try { if (!(await (await api(`drive/v3/files/${id}?fields=trashed`)).json()).trashed) return id; } catch (e) { if (e.status !== 404) throw e; }
+  const q = encodeURIComponent(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  let f = (await (await api(`drive/v3/files?q=${q}&fields=files(id)`)).json()).files[0];
+  f ??= await (await api('drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json();
+  ls.set('rec.dir', f.id); return f.id;
+}
+
+/* ---------- 올리기 ---------- */
+let pct = {}, running = false;
+const send = (u, blob, on) => new Promise((r, j) => { const x = new XMLHttpRequest(); x.open('PUT', u); x.upload.onprogress = e => on(e.loaded / e.total); x.onload = () => x.status < 300 ? r(JSON.parse(x.responseText)) : j(Object.assign(Error('구글 드라이브 오류 ' + x.status), { auth: x.status === 401 })); x.onerror = () => j(Error('인터넷 연결이 끊겼습니다.')); x.send(blob); });
+async function upload(it) {
+  const blob = await blobOf(it); if (!blob.size) { it.state = 'empty'; await put(it); return; }
+  // 올린 직후 연결이 끊겼던 파일이 이미 드라이브에 있으면 두 번 올리지 않습니다.
+  const q = encodeURIComponent(`appProperties has { key='rid' and value='${it.id}' } and trashed=false`);
+  let f = (await (await api(`drive/v3/files?q=${q}&fields=files(id,size,webViewLink)`)).json()).files.find(x => +x.size === blob.size);
+  if (!f) {
+    const s = await api('upload/drive/v3/files?uploadType=resumable&fields=id,size,webViewLink', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': it.type, 'X-Upload-Content-Length': String(blob.size) }, body: JSON.stringify({ name: it.name, parents: [await folder()], mimeType: it.type, appProperties: { rid: String(it.id) } }) });
+    f = await send(s.headers.get('Location'), blob, p => { pct[it.id] = p; bar(it.id); });
+  }
+  if (+f.size !== blob.size) throw Error('드라이브에 올라간 파일의 크기가 달라 기기의 녹음을 남겨 두었습니다.');
+  it.state = 'done'; it.link = f.webViewLink; await put(it); await wipe(it.id);
+}
+async function flush() {
+  if (running || !live()) return;
+  running = true; draw();
+  const work = async () => {
+    for (const it of (await items()).reverse()) {
+      if (it.state !== 'wait' || !live()) continue;
+      pct[it.id] = 0; await draw();
+      try { await upload(it); fail(); }
+      catch (e) { console.error(e); delete pct[it.id]; fail(`"${it.name}"을 아직 올리지 못했습니다. ${e.message} 녹음은 이 기기에 남아 있습니다.`); break; }
+      delete pct[it.id];
+    }
+  };
+  try { navigator.locks ? await navigator.locks.request('recorder-upload', work) : await work(); } finally { running = false; draw(); }
+}
+async function connect(choose) { try { await ask(choose); await connected(); draw(); await flush(); } catch (e) { fail(e.message); draw(); } }
+
+/* ---------- 목록 ---------- */
+const bar = id => { const b = document.querySelector(`[data-id="${id}"] .bar i`); if (b) b.style.width = pct[id] * 100 + '%'; };
+async function draw() {
+  const all = (await items()).filter(x => x.state !== 'rec'), n = all.filter(x => x.state === 'wait').length;
+  $('who').textContent = live() ? `연결됨: ${ls.get('rec.mail')}` : ls.get('rec.mail') ? `${ls.get('rec.mail')} (올릴 때 다시 연결합니다)` : '구글 드라이브에 아직 연결하지 않았습니다';
+  $('link').textContent = live() ? '계정 바꾸기' : n ? `연결하고 ${n}개 올리기` : '구글 드라이브 연결'; $('link').hidden = !!rec;
+  $('list').replaceChildren(...all.map(it => {
+    const d = document.createElement('div'), t = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small'), up = it.id in pct;
+    d.className = 'it'; d.dataset.id = it.id; b.textContent = it.name.replace(/\.\w+$/, '');
+    s.textContent = `${clock(it.dur)}, ` + (it.state === 'done' ? '드라이브에 저장됨' : it.state === 'empty' ? '녹음된 소리 없음' : up ? '올리는 중' : '이 기기에 보관 중, 아직 올리지 않음'); t.append(b, s); d.append(t);
+    if (it.state === 'done' && /^https:\/\//.test(it.link || '')) { const a = document.createElement('a'); a.href = it.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '드라이브에서 열기'; d.append(a); }
+    if (it.state === 'wait' && !up) { const a = document.createElement('button'); a.textContent = '기기에 저장'; a.onclick = async () => { const l = document.createElement('a'), u = URL.createObjectURL(await blobOf(it)); l.href = u; l.download = it.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }; d.append(a); }
+    if (!up) { const x = document.createElement('button'); x.textContent = it.state === 'wait' ? '삭제' : '목록에서 지우기'; x.onclick = async () => { if (it.state !== 'wait' || confirm('아직 드라이브에 올리지 않은 녹음입니다. 완전히 지울까요?')) { await wipe(it.id, true); draw(); } }; d.append(x); }
+    else { const p = document.createElement('div'), i = document.createElement('i'); p.className = 'bar'; i.style.width = pct[it.id] * 100 + '%'; p.append(i); d.append(p); }
+    return d;
+  }));
+  if (!all.length) $('list').textContent = '아직 녹음이 없습니다.';
+}
+
+/* ---------- 녹음 ---------- */
+let rec = null, lock = null;
+const awake = async on => { try { if (on) lock = await navigator.wakeLock.request('screen'); else { await lock?.release(); lock = null; } } catch {} };
+async function start() {
+  if (rec) return; fail();
+  if (!navigator.mediaDevices?.getUserMedia || !self.MediaRecorder) return fail('이 브라우저에서는 녹음할 수 없습니다. 크롬에서 열어 주세요.');
+  $('go').disabled = true; let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+  catch (e) { return fail(e.name === 'NotAllowedError' ? '마이크 사용이 막혀 있습니다. 주소창 왼쪽의 설정 아이콘에서 마이크를 허용해 주세요.' : '마이크를 켜지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인해 주세요.'); }
+  finally { $('go').disabled = false; }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '', m = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 });
+  const d = new Date(), base = (m.mimeType || type || 'audio/webm').split(';')[0], it = { id: +d, type: base, dur: 0, state: 'rec', ext: /mp4/.test(base) ? '.m4a' : '.webm', stamp: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}` };
+  it.name = '녹음 ' + it.stamp + it.ext;
+  const R = rec = { m, it, stream, lv: [], ms: 0, at: performance.now(), keep: true, jobs: [] };
+  R.now = () => (R.ms + (R.at ? performance.now() - R.at : 0)) / 1000;
+  navigator.locks?.request('recorder-' + it.id, () => new Promise(r => { R.free = r; }));
+  const lost = () => { if (rec === R) fail('이 기기에 녹음을 보관하지 못하고 있습니다. 저장 공간을 확인하고, 다 올라갈 때까지 화면을 닫지 마세요.'); };
+  R.jobs.push(put(it).catch(lost)); R.mem = [];
+  m.ondataavailable = e => { if (!e.data.size || !R.keep) return; it.dur = R.now(); R.mem.push(e.data); R.jobs.push(addPart(it.id, e.data).then(() => rec === R && put(it)).catch(lost)); };
+  m.onstop = () => finish(R);
+  stream.getAudioTracks()[0].onended = () => { if (m.state !== 'inactive') { R.cut = true; m.stop(); } };
+  try { const ac = R.ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(an.fftSize = 2048); ac.createMediaStreamSource(stream).connect(an); R.level = () => { an.getFloatTimeDomainData(buf); let p = 0; for (const x of buf) p = Math.max(p, Math.abs(x)); return p; }; } catch {}
+  R.tick = setInterval(() => { if (R.at) R.lv.push(R.level?.() || 0); wave(); }, 100);
+  m.start(1000); awake(true); ui(); draw();
+}
+function ui() { const on = !!rec; $('go').hidden = on; $('end').hidden = $('hold').hidden = $('drop').hidden = !on; $('hold').textContent = rec && !rec.at ? '이어서 녹음' : '일시정지'; wave(); }
+function wave() {
+  const W = cv.clientWidth, H = cv.clientHeight, q = Math.min(2, devicePixelRatio || 1); if (!W) return;
+  cv.width = W * q; cv.height = H * q; const c = cv.getContext('2d'); c.scale(q, q); const n = Math.floor(W / 5), v = rec ? rec.lv.slice(-n) : [];
+  for (let i = 0; i < n; i++) { const x = v[i - (n - v.length)], y = Math.max(3, Math.min(1, Math.sqrt(x || 0) * 1.3) * (H - 8)); c.fillStyle = x === undefined ? '#3b3734' : rec.at ? '#ff6b4a' : '#8a827a'; c.fillRect(i * 5, (H - y) / 2, 3, y); }
+  $('time').textContent = clock(rec ? rec.now() : 0);
+}
+async function finish(R) {
+  clearInterval(R.tick); R.stream.getTracks().forEach(t => t.stop()); R.ac?.close().catch(() => {}); rec = null; awake(false); ui();
+  await Promise.all(R.jobs); const it = R.it;
+  if (!R.keep) { await wipe(it.id, true); R.free?.(); return draw(); }
+  const title = $('title').value.trim().replace(/[\\/:*?"<>|]+/g, ' '); $('title').value = '';
+  it.name = (title ? it.stamp + ' ' + title : '녹음 ' + it.stamp) + it.ext; it.state = 'wait';
+  try { await put(it); if ((await blobOf(it)).size !== R.mem.reduce((n, b) => n + b.size, 0)) throw 0; }
+  catch { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob(R.mem, { type: it.type })); l.download = it.name; l.click(); fail('기기 보관에 실패해서 녹음을 내려받기 폴더에 저장했습니다.'); }
+  R.free?.(); await draw(); if (R.cut) fail('전화나 다른 앱 때문에 녹음이 중간에 끝났습니다. 그때까지의 녹음은 보관했습니다.');
+  try { await R.auth; } catch (e) { fail('녹음은 이 기기에 보관했습니다. ' + e.message); return draw(); }
+  flush();
+}
+$('go').onclick = start;
+$('end').onclick = () => { const R = rec; if (!R || R.m.state === 'inactive') return; if (!live()) { R.auth = ask().then(connected); R.auth.catch(() => {}); } R.m.stop(); };
+$('hold').onclick = () => { const R = rec; if (!R) return; if (R.at) { R.ms += performance.now() - R.at; R.at = 0; R.m.pause(); } else { R.at = performance.now(); R.m.resume(); } ui(); };
+$('drop').onclick = () => { if (rec && confirm('지금까지 녹음한 내용을 지울까요?') && rec) { rec.keep = false; rec.m.stop(); } };
+$('link').onclick = () => connect(live());
+$('keep').onclick = () => { const v = $('cid').value.trim(); if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) return fail('클라이언트 ID는 .apps.googleusercontent.com으로 끝납니다. 다시 확인해 주세요.'); ls.set('rec.cid', v); token = ''; fail(); $('setup').open = false; $('setup').querySelector('summary').textContent = '설정 바꾸기'; connect(); };
+addEventListener('beforeunload', e => { if (rec || running) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('online', flush);
+document.addEventListener('visibilitychange', () => { if (rec && !document.hidden) awake(true); });
+new ResizeObserver(wave).observe(cv);
+
+/* ---------- 시작: 녹음 중에 닫힌 것을 되살립니다 ---------- */
+$('org').textContent = location.origin; $('cid').value = cid(); $('setup').hidden = !!CLIENT_ID; $('setup').open = !cid();
+if (cid()) $('setup').querySelector('summary').textContent = '설정 바꾸기';
+try {
+  for (const it of await items()) if (it.state === 'rec') {
+    const back = async l => { if (l !== null) { it.state = 'wait'; await put(it); } };
+    navigator.locks ? await navigator.locks.request('recorder-' + it.id, { ifAvailable: true }, back) : await back();
+  }
+  await draw(); navigator.storage?.persist?.();
+} catch (e) { console.error(e); fail('이 브라우저에서는 녹음을 보관할 수 없습니다. 시크릿 모드라면 일반 창에서 열어 주세요.'); }
+</script></body></html>
