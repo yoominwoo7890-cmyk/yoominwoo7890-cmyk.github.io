@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>녹음 받아쓰기</title>
+<meta name="description" content="녹음파일을 올리면 대화를 말한 사람별로 나눠 글로 바꿔 주는 웹앱">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1f1e1d);--ink:light-dark(#191817,#f3f1ee);--dim:light-dark(#66615c,#aaa49d);--line:light-dark(#dedad5,#3b3936);--hit:light-dark(#ffe9e3,#46291f);--band:#161514;--hot:#ff6b4a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+button,select,input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:6px;background:transparent;padding:0 14px}
+select{background:var(--bg)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}[hidden]{display:none!important}
+.in{max-width:1080px;margin:0 auto;padding:0 max(16px,4vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--band);color:#f6f3ef;padding:26px 0 20px}
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+#open{background:var(--hot);border:0;color:#1b0d08;font-weight:700;padding:0 22px;min-height:50px;font-size:17px}
+#name{margin:20px 0 6px;font-weight:500}
+#wave{display:block;width:100%;height:clamp(130px,24vw,210px);cursor:pointer;touch-action:manipulation}
+.play{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.play button,.play select{border-color:#55504b;background:var(--band);color:#f6f3ef}
+#pp{min-width:88px;font-weight:700}#clock{font-variant-numeric:tabular-nums;color:#c8c1b9}
+body.drag header{box-shadow:inset 0 0 0 5px var(--hot)}
+</style>
+<header><div class="in">
+  <div class="top"><h1>녹음 받아쓰기</h1><button id="open">녹음파일 열기</button><input id="pick" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.flac,.aac,.webm,.mp4,.amr,.3gp,.3ga" hidden></div>
+  <p id="name">불러오는 중</p>
+  <canvas id="wave" role="img" aria-label="녹음 파형. 누르면 그 위치부터 재생합니다."></canvas>
+  <div class="play"><button id="pp">재생</button><button id="back">5초 뒤로</button>
+    <select id="rate" aria-label="재생 속도"><option value="0.75">0.75배<option value="1" selected>1배<option value="1.25">1.25배<option value="1.5">1.5배<option value="2">2배</select><span id="clock">0:00 / 0:00</span></div>
+  <audio id="au" preload="auto"></audio>
+</div></header>
+
+<style>
+.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:14px;align-items:end;padding-top:20px;padding-bottom:6px}
+.set label{font-size:14px;color:var(--dim)}.set select{width:100%;color:var(--ink);font-size:16px}
+#note{font-size:14px;color:var(--dim);margin:6px auto 14px}
+#stat{border-block:1px solid var(--line);padding-block:14px}#stat .in{display:flex;gap:16px;align-items:center}
+#stat p{margin:0 0 6px;font-weight:500}#stat .g{flex:1}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}#fill{height:100%;width:0;background:var(--hot)}
+#err{background:var(--hit);padding:14px 0}#err p{margin:0}
+@media(max-width:640px){.set{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.set label:nth-child(3):has(+[hidden]){grid-column:1/-1}}
+</style>
+<section class="in set" aria-label="설정">
+  <label>언어<select id="lang"><option value="ko">한국어<option value="auto">자동 감지<option value="en">영어<option value="ja">일본어<option value="zh">중국어<option value="es">스페인어<option value="fr">프랑스어<option value="de">독일어<option value="vi">베트남어</select></label>
+  <label>말한 사람 수<select id="num"><option value="0">자동<option>1<option>2<option>3<option>4<option>5<option>6</select></label>
+  <label>인식 방식<select id="mode"><option value="small">정확하게<option value="base">빠르게</select></label>
+  <button id="redo" hidden>다시 받아쓰기</button>
+</section>
+<p id="note" class="in">녹음은 이 브라우저 안에서만 처리되고 어디로도 전송되지 않습니다. 처음 한 번은 인식 파일을 내려받습니다(정확하게 약 210MB, 빠르게 약 95MB).</p>
+<section id="err" hidden role="alert"><div class="in"><p></p></div></section>
+<section id="stat" hidden><div class="in"><div class="g"><p id="msg" role="status"></p><div class="bar"><div id="fill"></div></div></div><button id="stop">중지</button></div></section>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:10px;padding-top:18px}
+#find{flex:1 1 200px}#pdf{background:var(--hot);border-color:var(--hot);color:#1b0d08;font-weight:700}#pdf:disabled{opacity:.6}
+#who{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:14px;padding-bottom:10px}
+#who label{display:flex;align-items:center;gap:8px}
+i.dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0003}
+#who input{width:8.5em;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0;padding:0 2px;font-weight:500}
+#list{padding-bottom:70px}
+.row{display:grid;grid-template-columns:64px 128px minmax(0,1fr);gap:4px 10px;align-items:start;padding:3px 0}
+.row.new{border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.row button{border:0;padding:0;text-align:left;color:var(--dim);font-variant-numeric:tabular-nums;font-size:15px}
+.row span{display:flex;align-items:center;gap:6px}.row select{border:0;padding:0;width:100%;font-weight:500}
+.row:not(.new) span{opacity:.35}.row span:is(:hover,:focus-within){opacity:1}
+.row p{margin:0;padding:8px;border-radius:4px;max-width:44em}.row.on p{background:var(--hit)}.row.on button{color:var(--ink);font-weight:700}
+#none{color:var(--dim);padding:24px 0}
+@media(max-width:640px){.row{grid-template-columns:56px minmax(0,1fr)}.row p{grid-column:2;padding:2px 6px 8px}.row:not(.new){grid-template-columns:56px minmax(0,1fr)}.row:not(.new) span{display:none}}
+</style>
+<section class="in tools"><input id="find" type="search" placeholder="내용 찾기" aria-label="내용 찾기"><button id="pdf">PDF 저장</button><button id="copy">복사</button><button id="txt" hidden>TXT 저장</button><button id="srt">자막(SRT) 저장</button></section>
+<section id="who" class="in" aria-label="말한 사람 이름"></section>
+<main id="list" class="in"></main>
+
+<script type="module">
+const $ = id => document.getElementById(id), SR = 16000, au = $('au');
+const COL = ['#ff6b4a', '#6cc5ff', '#f5d547', '#7fe0b0', '#ff9ad5', '#b9a5ff', '#d8cfc4', '#c98d5b'];
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let S = { name: '', dur: 0, segs: [], names: [], sample: false };   // segs: {s,e,text,v,k,fix}
+let pcm = null, peaks = null, job = 0, url = '', busy = false;
+
+const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+const who = k => S.names[k] || `화자 ${k + 1}`;
+const save = () => { if (!S.sample) store.set('last', S); };
+const fail = m => { $('err').hidden = !m; $('err').querySelector('p').textContent = m || ''; };
+
+/* ---------- speakers: group voice fingerprints ---------- */
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function centre(list) {
+  const c = new Array(list[0].v.length).fill(0);
+  for (const g of list) { const w = Math.min(g.e - g.s, 8); g.v.forEach((x, i) => c[i] += x * w); }
+  const n = Math.sqrt(dot(c, c)) || 1; return c.map(x => x / n);
+}
+function speakers() {
+  const want = +$('num').value, has = S.segs.filter(g => g.v);
+  if (!has.length || want === 1) { S.segs.forEach(g => { g.k = g.fix ?? 0; }); return; }
+  let base = has.filter(g => g.e - g.s >= 1.5); if (base.length < 2) base = has;
+  base = [...base].sort((a, b) => (b.e - b.s) - (a.e - a.s)).slice(0, 400);
+  const C = base.map(g => [g]), n = C.length, D = base.map(a => base.map(b => dot(a.v, b.v)));
+  const live = new Set(C.keys());
+  while (live.size > 1) {
+    let best = -2, x = 0, y = 0; const ids = [...live];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (D[ids[i]][ids[j]] > best) { best = D[ids[i]][ids[j]]; x = ids[i]; y = ids[j]; }
+    if (want ? live.size <= want : best < 0.45) break;
+    for (const k of live) if (k !== x && k !== y) D[x][k] = D[k][x] = (D[x][k] * C[x].length + D[y][k] * C[y].length) / (C[x].length + C[y].length);
+    C[x].push(...C[y]); live.delete(y);
+  }
+  let groups = [...live].map(i => C[i]);
+  const len = g => g.reduce((a, q) => a + q.e - q.s, 0), all = len(base);
+  if (!want) { const big = groups.filter(g => len(g) >= Math.min(4, all * 0.05)); if (big.length) groups = big.sort((a, b) => len(b) - len(a)).slice(0, 8); }
+  const mid = groups.map(centre), order = new Map();
+  let prev = 0;
+  for (const g of S.segs) {
+    let b = prev; if (g.v) { let m = -2; mid.forEach((c, i) => { const d = dot(c, g.v); if (d > m) { m = d; b = i; } }); }
+    prev = b; if (!order.has(b)) order.set(b, order.size); g.k = g.fix ?? order.get(b);
+  }
+}
+
+/* ---------- transcript ---------- */
+function count() { return Math.max(1, ...S.segs.map(g => g.k + 1)); }
+function draw() {
+  const n = S.segs.length ? count() : 0;
+  $('who').replaceChildren(...Array.from({ length: n }, (_, k) => {
+    const l = document.createElement('label'), d = document.createElement('i'), i = document.createElement('input');
+    d.className = 'dot'; d.style.background = COL[k % 8]; i.id = 'n' + k; i.value = who(k); i.setAttribute('aria-label', `화자 ${k + 1} 이름`);
+    i.onchange = () => { S.names[k] = i.value.trim(); save(); draw(); }; l.append(d, i); return l;
+  }));
+  const q = $('find').value.trim().toLowerCase(), frag = document.createDocumentFragment(); let last = -1, shown = 0;
+  S.segs.forEach((g, i) => {
+    if (q && !g.text.toLowerCase().includes(q)) return;
+    shown++;
+    const r = document.createElement('div'), b = document.createElement('button'), s = document.createElement('span'), c = document.createElement('i'), o = document.createElement('select'), p = document.createElement('p');
+    r.className = 'row' + (g.k !== last ? ' new' : ''); r.dataset.i = i; last = g.k;
+    b.textContent = clock(g.s); b.setAttribute('aria-label', clock(g.s) + '부터 재생'); b.onclick = () => seek(g.s, true);
+    c.className = 'dot'; c.style.background = COL[g.k % 8]; o.setAttribute('aria-label', '말한 사람 바꾸기');
+    for (let k = 0; k < Math.min(n + 1, 8); k++) o.add(new Option(k < n ? who(k) : '새 화자', k, false, k === g.k));
+    o.onchange = () => { g.fix = g.k = +o.value; save(); draw(); wave(); };
+    s.append(c, o);
+    p.contentEditable = 'plaintext-only'; if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true';
+    p.spellcheck = false; p.textContent = g.text; p.oninput = () => { g.text = p.textContent; save(); };
+    r.append(b, s, p); frag.append(r);
+  });
+  if (!shown) { const e = document.createElement('p'); e.id = 'none'; e.textContent = q ? '찾는 내용이 없습니다.' : busy ? '첫 문장을 기다리는 중입니다.' : '말소리를 찾지 못했습니다. 언어 설정을 확인하고 다시 받아써 보세요.'; frag.append(e); }
+  $('list').replaceChildren(frag); lit = -1; tick();
+}
+const turns = () => { const o = []; for (const g of S.segs) { const l = o.at(-1); if (l && l.k === g.k) l.t.push(g.text); else o.push({ k: g.k, s: g.s, t: [g.text] }); } return o; };
+const asText = () => turns().map(t => `[${clock(t.s)}] ${who(t.k)}\n${t.t.join(' ')}`).join('\n\n') + '\n';
+const st = t => { const m = Math.round(t * 1000), p = (x, n = 2) => String(x).padStart(n, '0'); return `${p(Math.floor(m / 36e5))}:${p(Math.floor(m / 6e4) % 60)}:${p(Math.floor(m / 1000) % 60)},${p(m % 1000, 3)}`; };
+const asSrt = () => S.segs.map((g, i) => `${i + 1}\n${st(g.s)} --> ${st(g.e)}\n${who(g.k)}: ${g.text}\n`).join('\n');
+
+/* ---------- waveform and player ---------- */
+const cv = $('wave'); let lit = -1;
+function measure(a) {
+  const n = 1200, o = new Float32Array(n), w = a.length / n;
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = Math.floor(i * w), e = Math.floor((i + 1) * w), q = Math.max(1, Math.floor(w / 400)); j < e; j += q) { const x = Math.abs(a[j]); if (x > m) m = x; } o[i] = m; }
+  const top = o.reduce((x, y) => Math.max(x, y), 0.01); return o.map(x => x / top);
+}
+function wave() {
+  const W = cv.clientWidth, H = cv.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!W) return;
+  cv.width = W * r; cv.height = H * r; const c = cv.getContext('2d'); c.scale(r, r);
+  const n = Math.floor(W / 5), now = S.dur ? au.currentTime / S.dur : 0; let j = 0;
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) / n * S.dur; let h = 0.02;
+    if (peaks) for (let k = Math.floor(i / n * 1200); k < Math.max(Math.floor((i + 1) / n * 1200), Math.floor(i / n * 1200) + 1); k++) h = Math.max(h, peaks[k]);
+    while (j < S.segs.length && S.segs[j].e < t) j++;
+    const g = S.segs[j], inside = g && g.s <= t; c.fillStyle = inside ? COL[g.k % 8] : '#6b655f';
+    const y = Math.max(3, h * (H - 8)); c.fillRect(i * 5, (H - y) / 2, 3, y);
+  }
+  c.fillStyle = '#fff'; c.fillRect(Math.min(W - 2, now * W), 0, 2, H);
+}
+function tick() {
+  $('clock').textContent = `${clock(au.currentTime)} / ${clock(S.dur)}`; $('pp').textContent = au.paused ? '재생' : '멈춤';
+  const t = au.currentTime + .05, i = au.src ? S.segs.findIndex(g => g.s <= t && t < g.e) : -1;
+  if (i !== lit) { document.querySelector('.row.on')?.classList.remove('on'); const r = document.querySelector(`.row[data-i="${i}"]`); r?.classList.add('on'); lit = i; if (r && !au.paused && !$('list').contains(document.activeElement)) { const b = r.getBoundingClientRect(); if (b.bottom > innerHeight || b.top < 0) r.scrollIntoView({ block: 'center' }); } }
+  wave();
+}
+const play = () => au.play().catch(() => fail('이 파일은 브라우저에서 재생할 수 없습니다.'));
+function seek(t, go) { if (!au.src) return fail('소리를 들으려면 녹음파일을 다시 열어 주세요. 글은 저장되어 있지만 녹음은 저장하지 않습니다.'); au.currentTime = t; if (go) play(); tick(); }
+$('pp').onclick = () => au.src ? (au.paused ? play() : au.pause()) : seek(0);
+$('back').onclick = () => seek(Math.max(0, au.currentTime - 5));
+$('rate').onchange = e => { au.playbackRate = +e.target.value; };
+cv.onclick = e => seek((e.clientX - cv.getBoundingClientRect().left) / cv.clientWidth * S.dur, true);
+for (const e of ['timeupdate', 'play', 'pause', 'seeked']) au.addEventListener(e, tick);
+const ro = new ResizeObserver(wave); ro.observe(cv);
+
+/* ---------- speech engine ---------- */
+let eng = null, man = null;       // eng: {mode, pool:[{call,kill}]}
+const idb = new Promise(r => { try { const q = indexedDB.open('models', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
+const tx = async (m, f) => { const d = await idb; if (!d) return null; return new Promise(r => { try { const q = f(d.transaction('f', m).objectStore('f')); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } }); };
+async function bytes(name, size, add) {
+  const key = name + '@1', hit = await tx('readonly', s => s.get(key));
+  if (hit) { add(size); return hit; }
+  const r = await fetch('./m/' + name); if (!r.ok) throw Error('인식 파일을 내려받지 못했습니다 (' + r.status + '). 인터넷 연결을 확인해 주세요.');
+  const rd = r.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; add(value.length); }
+  const o = new Uint8Array(n); n = 0; for (const p of parts) { o.set(p, n); n += p.length; }
+  await tx('readwrite', s => s.put(o.buffer, key)); return o.buffer;
+}
+// A model file is gzip-compressed, then stored as small WebAssembly modules that export their bytes as memory.
+async function big(f, add) {
+  const out = new Uint8Array(f.size), gz = []; let p = 0;
+  for (const [name, n] of f.parts) { const { instance } = await WebAssembly.instantiate(await bytes(name, n, add)); gz.push(new Uint8Array(instance.exports.memory.buffer, 0, n).slice()); }
+  const rd = new Blob(gz).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, p); p += value.length; }
+  return out;
+}
+function spawn() {
+  const w = new Worker('./worker.js', { type: 'module' }), wait = new Map(); let id = 0;
+  const die = m => { for (const [, j] of wait.values()) j(Error(m)); wait.clear(); };
+  w.onerror = e => die(e.message || '인식 엔진을 시작하지 못했습니다.');
+  w.onmessage = ({ data: d }) => { const h = wait.get(d.id); if (h) { wait.delete(d.id); d.err ? h[1](Error(d.err)) : h[0](d.ok); } };
+  return { call: (m, t = []) => new Promise((r, j) => { wait.set(++id, [r, j]); w.postMessage({ ...m, id }, t); }), kill: () => { w.terminate(); die('stopped'); } };
+}
+async function engine(mode, mine) {
+  if (eng?.mode === mode) return eng;
+  eng?.pool.forEach(w => w.kill()); eng = null;
+  man ??= await (await fetch('./m/models.json')).json();
+  const M = man[mode], WASM = 26861777, files = [...Object.values(M.big), man.voice];
+  const total = files.reduce((a, f) => a + f.packed, WASM + 2480466); let got = 0, seen = 0;
+  const add = n => { got += n; if (mine() && performance.now() - seen > 120) { seen = performance.now(); show(`인식 파일 준비 중, ${Math.round(got / 1e6)} / ${Math.round(total / 1e6)}MB`, got / total); } };
+  const tk = JSON.parse(new TextDecoder().decode(await bytes('tokenizer.json', 2480466, add)));
+  const wasm = await bytes('ort-wasm-simd-threaded.asyncify.wasm', WASM, add);
+  const list = [['speech/tokenizer.json', tk], ['speech/tokenizer_config.json', man.tokenizer_config]];
+  for (const k in M.json) list.push(['speech/' + k, M.json[k]]);
+  for (const k in M.big) { list.push(['speech/' + k, await big(M.big[k], add)]); if (!mine()) throw Error('stopped'); }
+  list.push(['voice/config.json', { model_type: 'wespeaker-resnet', architectures: ['WeSpeakerResNetModel'] }], ['voice/onnx/model.onnx', await big(man.voice, add)]);
+  if (!mine()) throw Error('stopped');
+  show('인식 엔진을 켜는 중', 1);
+  const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 4, threads = self.crossOriginIsolated ? Math.min(4, cores >> 1 || 1) : 1;
+  const two = threads === 1 && !touch && cores >= 6 && mem >= (mode === 'small' ? 8 : 4);
+  const pool = Array.from({ length: two ? 2 : 1 }, spawn), msg = { type: 'load', list, wasm, glue: new URL('./m/ort-wasm-simd-threaded.asyncify.mjs', location.href).href, threads, hasVoice: true };
+  try { await pool[0].call(msg); } catch (e) { pool.forEach(w => w.kill()); throw e; }
+  if (pool[1]) try { await pool[1].call(msg); } catch { pool.pop().kill(); }
+  return eng = { mode, pool };
+}
+
+/* ---------- cut at pauses, skip silence ---------- */
+function plan(a) {
+  const F = 480, n = Math.floor(a.length / F), E = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let s = 0; for (let j = i * F; j < (i + 1) * F; j++) s += a[j] * a[j]; E[i] = Math.sqrt(s / F); }
+  const o = Float32Array.from(E).sort(), at = p => o[Math.floor(p * (n - 1))] || 0, thr = Math.max(0.0012, Math.min(at(.15) * 2.5, at(.95) * .12));
+  const sm = i => { let s = 0, c = 0; for (let k = Math.max(0, i - 6); k < Math.min(n, i + 7); k++) { s += E[k]; c++; } return s / c; };
+  const sec = x => Math.round(x / .03), out = []; let i = 0;
+  while (i < n) {
+    while (i < n && E[i] < thr) i++;
+    if (i >= n) break;
+    const b = Math.max(0, i - 7); let e = Math.min(n, b + sec(28));
+    if (e < n) { let m = Infinity, w = e; for (let k = b + sec(14); k < e; k++) { const v = sm(k); if (v <= m) { m = v; w = k; } } e = w; }
+    let z = e; while (z > i && E[z - 1] < thr) z--;
+    let loud = 0; for (let k = b; k < z; k++) if (E[k] >= thr) loud++;
+    if (loud >= 8) out.push([b * F, Math.min(a.length, (z + 10) * F)]);
+    i = Math.max(e, i + 1);
+  }
+  const heard = (s, e) => { let c = 0; for (let k = Math.floor(s / .03); k < Math.min(n, e / .03); k++) if (E[k] >= thr) c++; return c >= 4; };
+  return { out, heard };
+}
+const tidy = t => t.replace(/(.{2,30}?)\1{4,}/gu, '$1').trim();
+
+/* ---------- run ---------- */
+const touch = matchMedia('(pointer:coarse)').matches;
+function show(m, f) { $('stat').hidden = false; $('msg').textContent = m; $('fill').style.width = Math.min(100, f * 100) + '%'; }
+let lock = null;
+const awake = async on => { try { if (on) lock = await navigator.wakeLock.request('screen'); else { await lock?.release(); lock = null; } } catch {} };
+document.addEventListener('visibilitychange', () => { if (busy && !document.hidden) awake(true); });
+function done() { busy = false; awake(false); $('stat').hidden = true; $('redo').hidden = !pcm || S.sample; }
+async function run() {
+  const me = ++job, mine = () => me === job; fail(); busy = true; awake(true); $('redo').hidden = true;
+  S.segs = []; S.names = []; S.sample = false; draw(); show('준비 중', 0);
+  try {
+    const { out: cuts, heard } = plan(pcm), lang = $('lang').value;
+    if (cuts.length) {
+      const { pool } = await engine($('mode').value, mine); if (!mine()) return;
+      const t0 = performance.now(), full = cuts.reduce((a, [b, e]) => a + e - b, 0); let next = 0, fin = 0;
+      show(`받아쓰는 중, 0 / ${clock(S.dur)}`, 0);
+      await Promise.all(pool.map(async w => {
+        while (next < cuts.length && mine()) {
+          const [b, e] = cuts[next++], audio = pcm.slice(b, e), off = b / SR;
+          const r = await w.call({ type: 'chunk', audio, lang, speakers: true }, [audio.buffer]); if (!mine()) return;
+          let a = '', c = 0;
+          for (const g of r.segs) {
+            const x = { s: g.s + off, e: Math.max(g.e, g.s + .3) + off, text: tidy(g.text), v: g.v && g.v.map(y => Math.round(y * 1000) / 1000), k: 0 };
+            c = x.text === a ? c + 1 : 0; a = x.text;
+            if (x.text && c < 2 && heard(x.s, x.e)) S.segs.push(x);
+          }
+          fin += e - b; S.segs.sort((x, y) => x.s - y.s); speakers(); save();
+          if ($('list').contains(document.activeElement) && document.activeElement.isContentEditable) document.activeElement.blur();
+          draw();
+          const left = (performance.now() - t0) / fin * (full - fin) / 1000;
+          show(`받아쓰는 중, ${Math.round(fin / full * 100)}%` + (left > 5 ? `, 약 ${left > 90 ? Math.round(left / 60) + '분' : Math.ceil(left / 10) * 10 + '초'} 남음` : ''), fin / full);
+        }
+      }));
+      if (!mine()) return;
+    }
+    done(); draw(); save();
+  } catch (e) {
+    if (!mine()) return;
+    eng?.pool.forEach(w => w.kill()); eng = null; done(); draw(); console.error(e);
+    fail(/memory|alloc|RangeError|bad_alloc/i.test(e.message) ? '기기의 메모리가 부족합니다. 인식 방식을 "빠르게"로 바꾼 뒤 다시 받아써 보세요.' : '받아쓰기를 끝내지 못했습니다. ' + e.message);
+  }
+}
+$('stop').onclick = () => { job++; eng?.pool.forEach(w => w.kill()); eng = null; done(); draw(); };
+
+const Ctx = self.OfflineAudioContext || self.webkitOfflineAudioContext;
+async function decode(buf) {
+  const b = await new Ctx(1, 1, SR).decodeAudioData(buf);
+  const a = b.getChannelData(0); for (let c = 1; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < a.length; i++) a[i] += d[i]; }
+  if (b.numberOfChannels > 1) for (let i = 0; i < a.length; i++) a[i] /= b.numberOfChannels;
+  return a;
+}
+// Older phone and call recorders save AMR (.amr, .3gp, .3ga), which browsers cannot read.
+async function decodeAmr(buf) {
+  const u = new Uint8Array(buf), raw = String.fromCharCode(...u.subarray(0, 5)) === '#!AMR';
+  const { default: dec } = await import(raw ? './m/decode-amr.js' : './m/decode-mp4.js');
+  const { channelData: [x], sampleRate } = await dec(u), c = new Ctx(1, Math.ceil(x.length * SR / sampleRate), SR), b = c.createBuffer(1, x.length, sampleRate), n = c.createBufferSource();
+  b.copyToChannel(x, 0); n.buffer = b; n.connect(c.destination); n.start(); return (await c.startRendering()).getChannelData(0);
+}
+function wav(a) {
+  const d = new DataView(new ArrayBuffer(44 + a.length * 2)), t = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  t(0, 'RIFF'); d.setUint32(4, 36 + a.length * 2, true); t(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, SR, true); d.setUint32(28, SR * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); t(36, 'data'); d.setUint32(40, a.length * 2, true);
+  for (let i = 0; i < a.length; i++) d.setInt16(44 + i * 2, Math.max(-1, Math.min(1, a[i])) * 32767, true);
+  return new Blob([d], { type: 'audio/wav' });
+}
+function attach(blob) { if (url) URL.revokeObjectURL(url); au.src = url = URL.createObjectURL(blob); au.playbackRate = +$('rate').value; }
+async function load(file) {
+  if (!file) return;
+  const me = ++job; if (busy) { eng?.pool.forEach(w => w.kill()); eng = null; }
+  au.pause(); fail(); show('녹음파일을 읽는 중', 0);
+  let a, sound = file; try { try { a = await decode(await file.arrayBuffer()); } catch { a = await decodeAmr(await file.arrayBuffer()); sound = wav(a); } if (!a.length) throw 0; }
+  catch { if (me === job) { done(); fail(`"${file.name}" 파일을 읽을 수 없습니다. MP3, M4A, WAV 파일로 바꿔서 다시 열어 주세요.`); } return; }
+  if (me !== job) return;
+  pcm = a; peaks = measure(a); S = { name: file.name, dur: a.length / SR, segs: [], names: [], sample: false };
+  $('name').textContent = file.name; $('find').value = ''; attach(sound); run();
+}
+// Android greys out recordings whose type it does not know, so let it list every file.
+if (/android/i.test(navigator.userAgent)) $('pick').removeAttribute('accept');
+$('open').onclick = () => $('pick').click();
+$('pick').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('drag'); });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('drag'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('drag'); load(e.dataTransfer.files[0]); });
+$('redo').onclick = run; $('find').oninput = draw;
+$('num').onchange = () => { speakers(); save(); draw(); };
+for (const k of ['lang', 'mode']) { const v = store.get(k); if (v) $(k).value = v; else if (k === 'mode' && touch) $(k).value = 'base'; $(k).addEventListener('change', () => store.set(k, $(k).value)); }
+
+const flash = (b, t) => { const o = b.dataset.o ??= b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 1600); };
+for (const [id, f] of [['copy', asText]]) $(id).onclick = () => { const b = $(id); navigator.clipboard.writeText(f()).then(() => flash(b, '복사했습니다'), () => flash(b, '복사 실패')); };
+/* ---------- PDF ---------- */
+let kit = null;
+$('srt').onclick = () => keep($('srt'), () => ({ filename: (S.name.replace(/\.[^.]+$/, '') || '받아쓰기') + '.srt', data: '\ufeff' + asSrt() }));
+const pdfKit = () => kit ??= (async () => {
+  await new Promise((r, j) => { const t = document.createElement('script'); t.src = './m/jspdf.umd.min.js'; t.onload = r; t.onerror = () => j(Error('load')); document.head.append(t); });
+  const b = await (await fetch('./m/pretendard.ttf')).blob();
+  return new Promise((r, j) => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.onerror = j; f.readAsDataURL(b); });
+})().catch(e => { kit = null; throw e; });
+async function makePdf() {
+  const font = await pdfKit(), doc = new self.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.addFileToVFS('p.ttf', font); doc.addFont('p.ttf', 'P', 'normal'); doc.setFont('P');
+  const title = S.name.replace(/\.[^.]+$/, '') || '받아쓰기', T = turns(), names = [...new Set(T.map(t => who(t.k)))];
+  // Chinese characters and the like are not in the font: those documents are drawn with the device's fonts, as page images.
+  const glyph = doc.getFont().metadata, known = c => /\s/.test(c) || glyph.characterToGlyph(c.codePointAt(0)) > 0;
+  const pic = ![...new Set(title + names.join('') + T.map(t => t.t.join('')).join(''))].every(known), K = 8;
+  const cv2 = pic && document.createElement('canvas'), c = pic && cv2.getContext('2d'); let pages = 1, y = 24;
+  const blank = () => { cv2.width = 210 * K; cv2.height = 297 * K; c.fillStyle = '#fff'; c.fillRect(0, 0, cv2.width, cv2.height); };
+  const mm = pt => pt * .3528, face = pt => { c.font = `${mm(pt) * K}px sans-serif`; };
+  const width = (t, pt) => { if (pic) { face(pt); return c.measureText(t).width / K; } doc.setFontSize(pt); return doc.getTextWidth(t); };
+  const put = (t, x, py, pt, col) => { if (pic) { face(pt); c.fillStyle = col; c.fillText(t, x * K, py * K); } else { doc.setFontSize(pt); doc.setTextColor(col); doc.text(t, x, py); } };
+  const foot = () => { put(String(pages), 105 - width(String(pages), 9) / 2, 285, 9, '#66615c'); if (pic) doc.addImage(cv2.toDataURL('image/jpeg', .9), 'JPEG', 0, 0, 210, 297); };
+  const room = h => { if (y + h <= 274) return; foot(); doc.addPage(); pages++; y = 24; if (pic) blank(); };
+  const wrap = (t, max, pt) => {
+    const out = []; let line = '';
+    for (const w of t.split(/\s+/)) {
+      if (width(line ? line + ' ' + w : w, pt) <= max) { line = line ? line + ' ' + w : w; continue; }
+      if (line) out.push(line); line = '';
+      for (const ch of w) { if (line && width(line + ch, pt) > max) { out.push(line); line = ''; } line += ch; }
+    }
+    if (line) out.push(line); return out;
+  };
+  const para = (t, x, pt, lead, col) => { for (const l of wrap(t, 188 - x, pt)) { room(lead); put(l, x, y, pt, col); y += lead; } };
+  if (pic) blank();
+  para(title, 22, 20, 9, '#191817'); para(`길이 ${clock(S.dur)}, 말한 사람: ${names.join(', ')}`, 22, 10, 5.5, '#66615c'); y += 6;
+  for (const t of T) {
+    room(13); put(clock(t.s), 22, y, 10, '#66615c'); put(who(t.k), 40, y, 11, '#a83a1f'); y += 6.2;
+    para(t.t.join(' '), 40, 11, 6.2, '#191817'); y += 3.6;
+  }
+  foot(); doc.setProperties({ title }); return { filename: title + '.pdf', data: doc.output('blob') };
+}
+const downloads = { save: ({ filename, data }) => {
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([data])); a.href = u; a.download = filename;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+} };
+$('txt').hidden = false;
+async function keep(b, make) {
+  if (!S.segs.length) return fail('저장할 글이 아직 없습니다.');
+  const label = b.textContent; b.disabled = true; b.textContent = '만드는 중'; fail();
+  try {
+    downloads.save(await make());
+  } catch (e) { console.error(e); fail('파일을 만들지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'); }
+  finally { b.disabled = false; b.textContent = label; if (!$('err').hidden) $('err').scrollIntoView({ block: 'center' }); }
+}
+$('pdf').onclick = () => keep($('pdf'), makePdf);
+$('txt').onclick = () => keep($('txt'), () => ({ filename: (S.name.replace(/\.[^.]+$/, '') || '받아쓰기') + '.txt', data: '\ufeff' + asText() }));
+
+/* ---------- start: last transcript, or the sample ---------- */
+const old = store.get('last');
+if (old?.segs?.length) { S = old; $('name').textContent = S.name + ' (지난번에 받아쓴 글)'; draw(); }
+else {
+  $('name').textContent = '예시: 합성 음성으로 만든 회의 녹음';
+  const me = job;
+  try {
+    const [j, b] = await Promise.all([fetch('./sample.json').then(r => r.json()), fetch('./sample.mp3').then(r => r.blob())]);
+    if (me === job) { S = { name: '예시 회의', dur: j.dur, segs: j.segs, names: [], sample: true }; speakers(); attach(b); draw(); const a = await decode(await b.arrayBuffer()); if (me === job) { peaks = measure(a); wave(); } }
+  } catch (e) { console.error(e); if (me === job) $('name').textContent = '녹음파일을 열어 주세요'; }
+}
+</script>
+</body></html>
