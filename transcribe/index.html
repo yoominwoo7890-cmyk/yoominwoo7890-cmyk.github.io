@@ -21,6 +21,9 @@ select{background:var(--bg)}
 header{background:var(--band);color:#f6f3ef;padding:26px 0 20px}
 .top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.02em}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.acts button{min-height:50px;font-size:17px}
+#rec{background:#f6f3ef;border:0;color:#1b0d08;font-weight:700;padding:0 20px}#rec::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#d92b1c;margin-right:8px}
+#rcbar{align-items:center}#rtime{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;min-width:3.2em;line-height:1}#rend{background:var(--hot)!important;border-color:var(--hot)!important;color:#1b0d08!important;font-weight:700}
 #open{background:var(--hot);border:0;color:#1b0d08;font-weight:700;padding:0 22px;min-height:50px;font-size:17px}
 #name{margin:20px 0 6px;font-weight:500}
 #wave{display:block;width:100%;height:clamp(130px,24vw,210px);cursor:pointer;touch-action:manipulation}
@@ -30,10 +33,11 @@ h1{font-size:clamp(30px,5vw,44px);line-height:1.1;margin:0;font-weight:700;lette
 body.drag header{box-shadow:inset 0 0 0 5px var(--hot)}
 </style>
 <header><div class="in">
-  <div class="top"><h1>녹음 받아쓰기</h1><button id="open">녹음파일 열기</button><input id="pick" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.flac,.aac,.webm,.mp4,.amr,.3gp,.3ga" hidden></div>
+  <div class="top"><h1>녹음 받아쓰기</h1><div class="acts"><button id="rec">녹음하기</button><button id="open">녹음파일 열기</button></div><input id="pick" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.ogg,.opus,.flac,.aac,.webm,.mp4,.amr,.3gp,.3ga" hidden></div>
   <p id="name">불러오는 중</p>
   <canvas id="wave" role="img" aria-label="녹음 파형. 누르면 그 위치부터 재생합니다."></canvas>
-  <div class="play"><button id="pp">재생</button><button id="back">5초 뒤로</button>
+  <div class="play" id="rcbar" hidden><span id="rtime" role="timer">0:00</span><button id="rend">끝내고 받아쓰기</button><button id="rhold">일시정지</button><button id="rdrop">취소</button></div>
+  <div class="play" id="pbar"><button id="pp">재생</button><button id="back">5초 뒤로</button>
     <select id="rate" aria-label="재생 속도"><option value="0.75">0.75배<option value="1" selected>1배<option value="1.25">1.25배<option value="1.5">1.5배<option value="2">2배</select><span id="clock">0:00 / 0:00</span></div>
   <audio id="au" preload="auto"></audio>
 </div></header>
@@ -45,6 +49,7 @@ body.drag header{box-shadow:inset 0 0 0 5px var(--hot)}
 #stat{border-block:1px solid var(--line);padding-block:14px}#stat .in{display:flex;gap:16px;align-items:center}
 #stat p{margin:0 0 6px;font-weight:500}#stat .g{flex:1}
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}#fill{height:100%;width:0;background:var(--hot)}
+#last{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-bottom:16px}#last span{flex:1 1 220px;font-size:15px}
 #err{background:var(--hit);padding:14px 0}#err p{margin:0}
 @media(max-width:640px){.set{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.set label:nth-child(3):has(+[hidden]){grid-column:1/-1}}
 </style>
@@ -54,7 +59,8 @@ body.drag header{box-shadow:inset 0 0 0 5px var(--hot)}
   <label>인식 방식<select id="mode"><option value="small">정확하게<option value="base">빠르게</select></label>
   <button id="redo" hidden>다시 받아쓰기</button>
 </section>
-<p id="note" class="in">녹음은 이 브라우저 안에서만 처리되고 어디로도 전송되지 않습니다. 처음 한 번은 인식 파일을 내려받습니다(정확하게 약 210MB, 빠르게 약 95MB).</p>
+<p id="note" class="in">녹음은 이 브라우저 안에서만 보관하고 처리하며 어디로도 전송되지 않습니다. 처음 한 번은 인식 파일을 내려받습니다(정확하게 약 210MB, 빠르게 약 95MB).</p>
+<section id="last" class="in" hidden><span></span><button id="lopen">받아쓰기</button><button id="lsave">녹음파일 저장</button><button id="ldel">삭제</button></section>
 <section id="err" hidden role="alert"><div class="in"><p></p></div></section>
 <section id="stat" hidden><div class="in"><div class="g"><p id="msg" role="status"></p><div class="bar"><div id="fill"></div></div></div><button id="stop">중지</button></div></section>
 
@@ -156,13 +162,14 @@ const st = t => { const m = Math.round(t * 1000), p = (x, n = 2) => String(x).pa
 const asSrt = () => S.segs.map((g, i) => `${i + 1}\n${st(g.s)} --> ${st(g.e)}\n${who(g.k)}: ${g.text}\n`).join('\n');
 
 /* ---------- waveform and player ---------- */
-const cv = $('wave'); let lit = -1;
+const cv = $('wave'); let lit = -1, rec = null;
 function measure(a) {
   const n = 1200, o = new Float32Array(n), w = a.length / n;
   for (let i = 0; i < n; i++) { let m = 0; for (let j = Math.floor(i * w), e = Math.floor((i + 1) * w), q = Math.max(1, Math.floor(w / 400)); j < e; j += q) { const x = Math.abs(a[j]); if (x > m) m = x; } o[i] = m; }
   const top = o.reduce((x, y) => Math.max(x, y), 0.01); return o.map(x => x / top);
 }
 function wave() {
+  if (rec) return;
   const W = cv.clientWidth, H = cv.clientHeight, r = Math.min(2, devicePixelRatio || 1); if (!W) return;
   cv.width = W * r; cv.height = H * r; const c = cv.getContext('2d'); c.scale(r, r);
   const n = Math.floor(W / 5), now = S.dur ? au.currentTime / S.dur : 0; let j = 0;
@@ -268,8 +275,8 @@ const touch = matchMedia('(pointer:coarse)').matches;
 function show(m, f) { $('stat').hidden = false; $('msg').textContent = m; $('fill').style.width = Math.min(100, f * 100) + '%'; }
 let lock = null;
 const awake = async on => { try { if (on) lock = await navigator.wakeLock.request('screen'); else { await lock?.release(); lock = null; } } catch {} };
-document.addEventListener('visibilitychange', () => { if (busy && !document.hidden) awake(true); });
-function done() { busy = false; awake(false); $('stat').hidden = true; $('redo').hidden = !pcm || S.sample; }
+document.addEventListener('visibilitychange', () => { if ((busy || rec) && !document.hidden) awake(true); });
+function done() { busy = false; if (!rec) awake(false); $('stat').hidden = true; $('redo').hidden = !pcm || S.sample; }
 async function run() {
   const me = ++job, mine = () => me === job; fail(); busy = true; awake(true); $('redo').hidden = true;
   S.segs = []; S.names = []; S.sample = false; draw(); show('준비 중', 0);
@@ -328,11 +335,12 @@ function wav(a) {
   return new Blob([d], { type: 'audio/wav' });
 }
 function attach(blob) { if (url) URL.revokeObjectURL(url); au.src = url = URL.createObjectURL(blob); au.playbackRate = +$('rate').value; }
-async function load(file) {
+async function load(file, own) {
   if (!file) return;
+  if (rec) return fail('녹음 중입니다. 녹음을 끝내거나 취소한 뒤 파일을 열어 주세요.');
   const me = ++job; if (busy) { eng?.pool.forEach(w => w.kill()); eng = null; }
   au.pause(); fail(); show('녹음파일을 읽는 중', 0);
-  let a, sound = file; try { try { a = await decode(await file.arrayBuffer()); } catch { a = await decodeAmr(await file.arrayBuffer()); sound = wav(a); } if (!a.length) throw 0; }
+  let a, sound = file; try { try { a = await decode(await file.arrayBuffer()); } catch { a = await decodeAmr(await file.arrayBuffer()); sound = wav(a); } if (own) sound = wav(a); if (!a.length) throw 0; }
   catch { if (me === job) { done(); fail(`"${file.name}" 파일을 읽을 수 없습니다. MP3, M4A, WAV 파일로 바꿔서 다시 열어 주세요.`); } return; }
   if (me !== job) return;
   pcm = a; peaks = measure(a); S = { name: file.name, dur: a.length / SR, segs: [], names: [], sample: false };
@@ -347,6 +355,64 @@ addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.
 addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('drag'); } });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); depth = 0; document.body.classList.remove('drag'); load(e.dataTransfer.files[0]); });
+
+/* ---------- microphone: every second is kept in IndexedDB, so a closed tab does not lose the recording ---------- */
+const rdb = new Promise(r => { try { const q = indexedDB.open('recording', 1); q.onupgradeneeded = () => q.result.createObjectStore('c', { autoIncrement: true }); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
+const rtx = async (m, f) => { const d = await rdb; if (!d) return null; return new Promise(r => { try { const t = d.transaction('c', m), q = f(t.objectStore('c')); t.oncomplete = () => r(q.result); t.onerror = t.onabort = () => r(null); } catch { r(null); } }); };
+let kept = null;                  // {file, dur}: the last recording made here
+const asFile = rows => { const h = rows[0], parts = rows.slice(1).map(x => x.b); return { file: new File(parts, h.name, { type: h.type }), dur: rows.at(-1).t || 0 }; };
+function shelf() {
+  $('last').hidden = !kept || !!rec; if (!kept) return;
+  $('last').querySelector('span').textContent = `이 기기에 보관 중: ${kept.file.name.replace(/\.[^.]+$/, '')} (${clock(kept.dur)})`;
+}
+const two = n => String(n).padStart(2, '0');
+async function record() {
+  if (rec) return;
+  if (busy) return fail('받아쓰는 중입니다. 끝난 뒤에 녹음하거나, 먼저 중지를 눌러 주세요.');
+  if (!navigator.mediaDevices?.getUserMedia || !self.MediaRecorder) return fail('이 브라우저에서는 녹음할 수 없습니다. 크롬에서 열어 주세요.');
+  if (kept && !confirm('새로 녹음하면 보관 중인 지난 녹음은 지워집니다. 계속할까요?')) return;
+  fail(); $('rec').disabled = true; let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+  catch (e) { return fail(e.name === 'NotAllowedError' ? '마이크 사용이 막혀 있습니다. 주소창 왼쪽의 설정 아이콘에서 마이크를 허용한 뒤 다시 눌러 주세요.' : e.name === 'NotFoundError' ? '마이크를 찾지 못했습니다.' : '마이크를 켜지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인해 주세요.'); }
+  finally { $('rec').disabled = false; }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '', d = new Date();
+  let m; try { m = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 }); } catch { stream.getTracks().forEach(t => t.stop()); return fail('이 브라우저에서는 녹음할 수 없습니다. 크롬에서 열어 주세요.'); }
+  const head = { name: `녹음 ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${/mp4/.test(m.mimeType || type) ? 'm4a' : 'webm'}`, type: (m.mimeType || type).split(';')[0] };
+  au.pause(); await rtx('readwrite', s => s.clear()); await rtx('readwrite', s => s.add(head)); kept = null;
+  const R = rec = { m, stream, rows: [head], lv: [], ms: 0, at: performance.now(), keep: true, warned: false };
+  const now = R.now = () => (R.ms + (R.at ? performance.now() - R.at : 0)) / 1000;
+  m.ondataavailable = e => {
+    if (!e.data.size || !R.keep) return; const row = { b: e.data, t: now() }; R.rows.push(row);
+    rtx('readwrite', s => s.add(row)).then(k => { if (k === null && !R.warned && rec === R) { R.warned = true; fail('이 기기에 녹음을 보관하지 못하고 있습니다. 저장 공간을 확인하고, 녹음이 끝날 때까지 이 화면을 닫지 마세요.'); } });
+  };
+  m.onstop = () => finish(R);
+  stream.getAudioTracks()[0].onended = () => { if (m.state !== 'inactive') { m.stop(); R.cut = true; } };
+  try { const ac = R.ac = new AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(an.fftSize = 2048); ac.createMediaStreamSource(stream).connect(an); R.level = () => { an.getFloatTimeDomainData(buf); let p = 0; for (const x of buf) p = Math.max(p, Math.abs(x)); return p; }; } catch {}
+  R.tick = setInterval(() => { if (R.at) R.lv.push(R.level?.() || 0); meter(); }, 100);
+  m.start(1000); awake(true);
+  $('name').textContent = '녹음 중입니다. 화면을 켜 둔 채로 두세요.'; $('rcbar').hidden = false; $('pbar').hidden = true; $('rec').hidden = $('open').hidden = true; $('rhold').textContent = '일시정지'; shelf(); meter();
+}
+function meter() {
+  const W = cv.clientWidth, H = cv.clientHeight, q = Math.min(2, devicePixelRatio || 1); if (!rec || !W) return;
+  $('rtime').textContent = clock(rec.now()); cv.width = W * q; cv.height = H * q; const c = cv.getContext('2d'); c.scale(q, q);
+  const n = Math.floor(W / 5), v = rec.lv.slice(-n);
+  for (let i = 0; i < n; i++) { const x = v[i - (n - v.length)], y = Math.max(3, Math.min(1, Math.sqrt(x || 0) * 1.3) * (H - 8)); c.fillStyle = x === undefined ? '#3b3734' : rec.at ? '#ff6b4a' : '#8a827a'; c.fillRect(i * 5, (H - y) / 2, 3, y); }
+}
+function finish(R) {
+  clearInterval(R.tick); R.stream.getTracks().forEach(t => t.stop()); R.ac?.close().catch(() => {}); rec = null; awake(false);
+  $('rcbar').hidden = true; $('pbar').hidden = false; $('rec').hidden = $('open').hidden = false;
+  if (!R.keep || R.rows.length < 2) { rtx('readwrite', s => s.clear()); $('name').textContent = S.sample ? '예시: 합성 음성으로 만든 회의 녹음' : S.name || '녹음파일을 열어 주세요'; shelf(); tick(); if (R.keep) fail('녹음된 소리가 없습니다. 다시 녹음해 주세요.'); return; }
+  kept = asFile(R.rows); shelf(); load(kept.file, true).then(() => { if (R.cut) fail('전화나 다른 앱 때문에 녹음이 중간에 끝났습니다. 그때까지 녹음된 부분은 보관했습니다.'); });
+}
+$('rec').onclick = record;
+$('rend').onclick = () => { if (rec && rec.m.state !== 'inactive') rec.m.stop(); };
+$('rhold').onclick = () => { const R = rec; if (!R) return; if (R.at) { R.ms += performance.now() - R.at; R.at = 0; R.m.pause(); } else { R.at = performance.now(); R.m.resume(); } $('rhold').textContent = R.at ? '일시정지' : '이어서 녹음'; $('name').textContent = R.at ? '녹음 중입니다. 화면을 켜 둔 채로 두세요.' : '잠시 멈췄습니다.'; meter(); };
+$('rdrop').onclick = () => { if (rec && confirm('지금까지 녹음한 내용을 지울까요?') && rec) { rec.keep = false; rec.m.stop(); } };
+$('lopen').onclick = () => { if (kept) load(kept.file, true); };
+$('lsave').onclick = () => { if (kept) downloads.save({ filename: kept.file.name, data: kept.file }); };
+$('ldel').onclick = () => { if (kept && confirm('보관 중인 녹음을 이 기기에서 지울까요? 받아쓴 글은 남습니다.')) { kept = null; rtx('readwrite', s => s.clear()); shelf(); } };
+addEventListener('beforeunload', e => { if (rec) { e.preventDefault(); e.returnValue = ''; } });
+
 $('redo').onclick = run; $('find').oninput = draw;
 $('num').onchange = () => { speakers(); save(); draw(); };
 for (const k of ['lang', 'mode']) { const v = store.get(k); if (v) $(k).value = v; else if (k === 'mode' && touch) $(k).value = 'base'; $(k).addEventListener('change', () => store.set(k, $(k).value)); }
@@ -408,6 +474,12 @@ async function keep(b, make) {
 }
 $('pdf').onclick = () => keep($('pdf'), makePdf);
 $('txt').onclick = () => keep($('txt'), () => ({ filename: (S.name.replace(/\.[^.]+$/, '') || '받아쓰기') + '.txt', data: '\ufeff' + asText() }));
+
+rtx('readonly', s => s.getAll()).then(async rows => {
+  if (rec || kept || !rows || rows.length < 2) return;
+  kept = asFile(rows); shelf();
+  if (S.name === kept.file.name && !pcm) try { const me = job, a = await decode(await kept.file.arrayBuffer()); if (me === job && !rec) { pcm = a; peaks = measure(a); S.dur = a.length / SR; $('name').textContent = S.name; attach(wav(a)); done(); tick(); } } catch (e) { console.error(e); }
+});
 
 /* ---------- start: last transcript, or the sample ---------- */
 const old = store.get('last');
