@@ -59,7 +59,7 @@ body.drag header{box-shadow:inset 0 0 0 5px var(--hot)}
   <label>인식 방식<select id="mode"><option value="small">정확하게<option value="base">빠르게</select></label>
   <button id="redo" hidden>다시 받아쓰기</button>
 </section>
-<p id="note" class="in">녹음은 이 브라우저 안에서만 보관하고 처리하며 어디로도 전송되지 않습니다. 처음 한 번은 인식 파일을 내려받습니다(정확하게 약 210MB, 빠르게 약 95MB).</p>
+<p id="note" class="in">녹음은 이 브라우저 안에서만 보관하고 처리하며 직접 보내기 전에는 어디로도 전송되지 않습니다. 처음 한 번은 인식 파일을 내려받습니다(정확하게 약 210MB, 빠르게 약 95MB).</p>
 <section id="last" class="in" hidden><span></span><button id="lopen">받아쓰기</button><button id="lsave">녹음파일 저장</button><button id="ldel">삭제</button></section>
 <section id="err" hidden role="alert"><div class="in"><p></p></div></section>
 <section id="stat" hidden><div class="in"><div class="g"><p id="msg" role="status"></p><div class="bar"><div id="fill"></div></div></div><button id="stop">중지</button></div></section>
@@ -81,7 +81,7 @@ i.dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0003}
 #none{color:var(--dim);padding:24px 0}
 @media(max-width:640px){.row{grid-template-columns:56px minmax(0,1fr)}.row p{grid-column:2;padding:2px 6px 8px}.row:not(.new){grid-template-columns:56px minmax(0,1fr)}.row:not(.new) span{display:none}}
 </style>
-<section class="in tools"><input id="find" type="search" placeholder="내용 찾기" aria-label="내용 찾기"><button id="pdf">PDF 저장</button><button id="copy">복사</button><button id="txt" hidden>TXT 저장</button><button id="srt">자막(SRT) 저장</button></section>
+<section class="in tools"><input id="find" type="search" placeholder="내용 찾기" aria-label="내용 찾기"><button id="send" hidden>드라이브로 보내기</button><button id="pdf">PDF 저장</button><button id="copy">복사</button><button id="txt" hidden>TXT 저장</button><button id="srt">자막(SRT) 저장</button></section>
 <section id="who" class="in" aria-label="말한 사람 이름"></section>
 <main id="list" class="in"></main>
 
@@ -90,7 +90,7 @@ const $ = id => document.getElementById(id), SR = 16000, au = $('au');
 const COL = ['#ff6b4a', '#6cc5ff', '#f5d547', '#7fe0b0', '#ff9ad5', '#b9a5ff', '#d8cfc4', '#c98d5b'];
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 let S = { name: '', dur: 0, segs: [], names: [], sample: false };   // segs: {s,e,text,v,k,fix}
-let pcm = null, peaks = null, job = 0, url = '', busy = false;
+let source = null, pcm = null, peaks = null, job = 0, url = '', busy = false;
 
 const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
 const who = k => S.names[k] || `화자 ${k + 1}`;
@@ -153,7 +153,7 @@ function draw() {
     p.spellcheck = false; p.textContent = g.text; p.oninput = () => { g.text = p.textContent; save(); };
     r.append(b, s, p); frag.append(r);
   });
-  if (!shown) { const e = document.createElement('p'); e.id = 'none'; e.textContent = q ? '찾는 내용이 없습니다.' : busy ? '첫 문장을 기다리는 중입니다.' : '말소리를 찾지 못했습니다. 언어 설정을 확인하고 다시 받아써 보세요.'; frag.append(e); }
+  if (!shown) { const e = document.createElement('p'); e.id = 'none'; if (!q && !busy && S.why && S.raw) { const z = document.createElement('p'); z.style.cssText = 'font-size:13px;color:var(--dim)'; z.textContent = '진단 정보 - ' + S.raw; frag.append(z); } e.textContent = q ? '찾는 내용이 없습니다.' : busy ? '첫 문장을 기다리는 중입니다.' : S.why === 'silent' ? '녹음에 소리가 거의 없습니다. 재생해서 소리가 들리는지 확인해 주세요.' : '소리는 있지만 말을 알아듣지 못했습니다. ' + ($('mode').value === 'base' ? '인식 방식을 "정확하게"로 바꾸고 다시 받아써 보세요.' : '언어 설정을 확인하거나, 말하는 사람 가까이에서 다시 녹음해 보세요.'); frag.append(e); }
   $('list').replaceChildren(frag); lit = -1; tick();
 }
 const turns = () => { const o = []; for (const g of S.segs) { const l = o.at(-1); if (l && l.k === g.k) l.t.push(g.text); else o.push({ k: g.k, s: g.s, t: [g.text] }); } return o; };
@@ -198,54 +198,45 @@ for (const e of ['timeupdate', 'play', 'pause', 'seeked']) au.addEventListener(e
 const ro = new ResizeObserver(wave); ro.observe(cv);
 
 /* ---------- speech engine ---------- */
-let eng = null, man = null;       // eng: {mode, pool:[{call,kill}]}
-const idb = new Promise(r => { try { const q = indexedDB.open('models', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
-const tx = async (m, f) => { const d = await idb; if (!d) return null; return new Promise(r => { try { const q = f(d.transaction('f', m).objectStore('f')); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } }); };
-async function bytes(name, size, add) {
-  const key = name + '@1', hit = await tx('readonly', s => s.get(key));
-  if (hit) { add(size); return hit; }
-  const r = await fetch('./m/' + name); if (!r.ok) throw Error('인식 파일을 내려받지 못했습니다 (' + r.status + '). 인터넷 연결을 확인해 주세요.');
-  const rd = r.body.getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; add(value.length); }
-  const o = new Uint8Array(n); n = 0; for (const p of parts) { o.set(p, n); n += p.length; }
-  await tx('readwrite', s => s.put(o.buffer, key)); return o.buffer;
-}
-// A model file is gzip-compressed, then stored as small WebAssembly modules that export their bytes as memory.
-async function big(f, add) {
-  const out = new Uint8Array(f.size), gz = []; let p = 0;
-  for (const [name, n] of f.parts) { const { instance } = await WebAssembly.instantiate(await bytes(name, n, add)); gz.push(new Uint8Array(instance.exports.memory.buffer, 0, n).slice()); }
-  const rd = new Blob(gz).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-  for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, p); p += value.length; }
-  return out;
-}
-function spawn() {
-  const w = new Worker('./worker.js', { type: 'module' }), wait = new Map(); let id = 0;
+let eng = null, man = null, loading = [];       // eng: {mode, pool:[{call,kill}]}
+// Drops model files that were replaced from the browser's store.
+try { const q = indexedDB.open('models', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onsuccess = () => { try { const t = q.result.transaction('f', 'readwrite').objectStore('f'); for (const k of ['base-', 'small-encoder-']) t.delete(IDBKeyRange.bound(k, k + '\uffff')); } catch {} }; } catch {}
+function spawn(add) {
+  const w = new Worker('./worker.js?v=6', { type: 'module' }), wait = new Map(); let id = 0;
   const die = m => { for (const [, j] of wait.values()) j(Error(m)); wait.clear(); };
   w.onerror = e => die(e.message || '인식 엔진을 시작하지 못했습니다.');
-  w.onmessage = ({ data: d }) => { const h = wait.get(d.id); if (h) { wait.delete(d.id); d.err ? h[1](Error(d.err)) : h[0](d.ok); } };
+  w.onmessage = ({ data: d }) => { if (d.got) return add(d.got); const h = wait.get(d.id); if (h) { wait.delete(d.id); d.err ? h[1](Error(d.err)) : h[0](d.ok); } };
   return { call: (m, t = []) => new Promise((r, j) => { wait.set(++id, [r, j]); w.postMessage({ ...m, id }, t); }), kill: () => { w.terminate(); die('stopped'); } };
 }
 async function engine(mode, mine) {
   if (eng?.mode === mode) return eng;
   eng?.pool.forEach(w => w.kill()); eng = null;
-  man ??= await (await fetch('./m/models.json')).json();
+  man ??= await (await fetch('./m/models.json?v=5')).json();
   const M = man[mode], WASM = 26861777, files = [...Object.values(M.big), man.voice];
   const total = files.reduce((a, f) => a + f.packed, WASM + 2480466); let got = 0, seen = 0;
-  const add = n => { got += n; if (mine() && performance.now() - seen > 120) { seen = performance.now(); show(`인식 파일 준비 중, ${Math.round(got / 1e6)} / ${Math.round(total / 1e6)}MB`, got / total); } };
-  const tk = JSON.parse(new TextDecoder().decode(await bytes('tokenizer.json', 2480466, add)));
-  const wasm = await bytes('ort-wasm-simd-threaded.asyncify.wasm', WASM, add);
-  const list = [['speech/tokenizer.json', tk], ['speech/tokenizer_config.json', man.tokenizer_config]];
-  for (const k in M.json) list.push(['speech/' + k, M.json[k]]);
-  for (const k in M.big) { list.push(['speech/' + k, await big(M.big[k], add)]); if (!mine()) throw Error('stopped'); }
-  list.push(['voice/config.json', { model_type: 'wespeaker-resnet', architectures: ['WeSpeakerResNetModel'] }], ['voice/onnx/model.onnx', await big(man.voice, add)]);
-  if (!mine()) throw Error('stopped');
-  show('인식 엔진을 켜는 중', 1);
+  const add = n => { got += n; if (mine() && performance.now() - seen > 120) { seen = performance.now(); show(`인식 파일 준비 중, ${Math.round(got / 1e6)} / ${Math.round(total / 1e6)}MB`, got / total); if (got >= total) show('인식 엔진을 켜는 중', 1); } };
+  const list = { 'speech/tokenizer_config.json': { json: man.tokenizer_config }, 'voice/config.json': { json: { model_type: 'wespeaker-resnet', architectures: ['WeSpeakerResNetModel'] } }, 'voice/onnx/model.onnx': man.voice };
+  for (const k in M.json) list['speech/' + k] = { json: M.json[k] };
+  for (const k in M.big) list['speech/' + k] = M.big[k];
   const cores = navigator.hardwareConcurrency || 2, mem = navigator.deviceMemory || 4, threads = self.crossOriginIsolated ? Math.min(4, cores >> 1 || 1) : 1;
   const two = threads === 1 && !touch && cores >= 6 && mem >= (mode === 'small' ? 8 : 4);
-  const pool = Array.from({ length: two ? 2 : 1 }, spawn), msg = { type: 'load', list, wasm, glue: new URL('./m/ort-wasm-simd-threaded.asyncify.mjs', location.href).href, threads, hasVoice: true };
-  try { await pool[0].call(msg); } catch (e) { pool.forEach(w => w.kill()); throw e; }
-  if (pool[1]) try { await pool[1].call(msg); } catch { pool.pop().kill(); }
+  const lean = { enableCpuMemArena: false, enableMemPattern: false };
+  const msg = { type: 'load', list, wasmSize: WASM, glue: new URL('./m/ort-wasm-simd-threaded.asyncify.mjs', location.href).href, threads, lean };
+  const pool = [spawn(add)]; loading = pool;
+  try { await pool[0].call(msg); } catch (e) { pool.forEach(w => w.kill()); throw mine() ? e : Error('stopped'); }
+  if (two) { pool.push(spawn(() => {})); try { await pool[1].call(msg); } catch { pool.pop()?.kill(); } }
+  if (!mine()) { pool.forEach(w => w.kill()); throw Error('stopped'); }
   return eng = { mode, pool };
+}
+
+// Takes out rumble (wind, engines, a phone on a table) that hides voices, and brings quiet speech up. Playback keeps the original sound.
+async function clean(a) {
+  const c = new Ctx(1, a.length, SR), b = c.createBuffer(1, a.length, SR), n = c.createBufferSource(); b.copyToChannel(a, 0); n.buffer = b;
+  let last = n; for (const Q of [.54, 1.31]) { const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 110; f.Q.value = 20 * Math.log10(Q); last.connect(f); last = f; }
+  last.connect(c.destination); n.start(); const o = (await c.startRendering()).getChannelData(0);
+  const pk = []; for (let i = 0; i < o.length; i += 1600) { let m = 0; for (let j = i, e = Math.min(o.length, i + 1600); j < e; j++) m = Math.max(m, Math.abs(o[j])); pk.push(m); }
+  pk.sort((x, y) => x - y); const g = Math.min(30, .5 / Math.max(1e-4, pk[Math.floor(pk.length * .95)] || 0));
+  for (let i = 0; i < o.length; i++) o[i] = Math.max(-1, Math.min(1, o[i] * g)); return o;
 }
 
 /* ---------- cut at pauses, skip silence ---------- */
@@ -265,8 +256,7 @@ function plan(a) {
     if (loud >= 8) out.push([b * F, Math.min(a.length, (z + 10) * F)]);
     i = Math.max(e, i + 1);
   }
-  const heard = (s, e) => { let c = 0; for (let k = Math.floor(s / .03); k < Math.min(n, e / .03); k++) if (E[k] >= thr) c++; return c >= 4; };
-  return { out, heard };
+  return { out };
 }
 const tidy = t => t.replace(/(.{2,30}?)\1{4,}/gu, '$1').trim();
 
@@ -279,23 +269,25 @@ document.addEventListener('visibilitychange', () => { if ((busy || rec) && !docu
 function done() { busy = false; if (!rec) awake(false); $('stat').hidden = true; $('redo').hidden = !pcm || S.sample; }
 async function run() {
   const me = ++job, mine = () => me === job; fail(); busy = true; awake(true); $('redo').hidden = true;
-  S.segs = []; S.names = []; S.sample = false; draw(); show('준비 중', 0);
+  S.segs = []; S.names = []; S.sample = false; S.why = ''; draw(); show('준비 중', 0);
   try {
-    const { out: cuts, heard } = plan(pcm), lang = $('lang').value;
+    const heardPcm = await clean(pcm).catch(() => pcm); if (!mine()) return;
+    const { out: cuts } = plan(heardPcm), missed = [], heardAs = [], lang = $('lang').value;
     if (cuts.length) {
       const { pool } = await engine($('mode').value, mine); if (!mine()) return;
       const t0 = performance.now(), full = cuts.reduce((a, [b, e]) => a + e - b, 0); let next = 0, fin = 0;
       show(`받아쓰는 중, 0 / ${clock(S.dur)}`, 0);
       await Promise.all(pool.map(async w => {
         while (next < cuts.length && mine()) {
-          const [b, e] = cuts[next++], audio = pcm.slice(b, e), off = b / SR;
+          const [b, e] = cuts[next++], audio = heardPcm.slice(b, e), off = b / SR;
           const r = await w.call({ type: 'chunk', audio, lang, speakers: true }, [audio.buffer]); if (!mine()) return;
           let a = '', c = 0;
           for (const g of r.segs) {
             const x = { s: g.s + off, e: Math.max(g.e, g.s + .3) + off, text: tidy(g.text), v: g.v && g.v.map(y => Math.round(y * 1000) / 1000), k: 0 };
             c = x.text === a ? c + 1 : 0; a = x.text;
-            if (x.text && c < 2 && heard(x.s, x.e)) S.segs.push(x);
+            if (x.text && c < 2) S.segs.push(x);
           }
+          if (r.miss) missed.push(off); heardAs.push(r.raw);
           fin += e - b; S.segs.sort((x, y) => x.s - y.s); speakers(); save();
           if ($('list').contains(document.activeElement) && document.activeElement.isContentEditable) document.activeElement.blur();
           draw();
@@ -305,14 +297,15 @@ async function run() {
       }));
       if (!mine()) return;
     }
-    done(); draw(); save();
+    S.raw = `${$('mode').value}, ${lang}, ${cuts.length}구간, ${touch ? '터치' : 'PC'}: ${heardAs.join(' / ').slice(0, 160) || '(빈 결과)'}`; S.why = !cuts.length ? 'silent' : !S.segs.length ? 'unclear' : ''; done(); draw(); save();
+    if (missed.length && S.segs.length) { const t = missed.sort((x, y) => x - y).map(clock); fail(`소리는 있지만 알아듣지 못한 곳이 있습니다: ${t.slice(0, 6).join(', ')}${t.length > 6 ? ` 외 ${t.length - 6}곳` : ''}부터. ${$('mode').value === 'base' ? '인식 방식을 "정확하게"로 바꾸고 다시 받아쓰면 나아질 수 있습니다.' : '잡음이 크거나 말소리가 먼 구간일 수 있습니다.'}`); }
   } catch (e) {
     if (!mine()) return;
     eng?.pool.forEach(w => w.kill()); eng = null; done(); draw(); console.error(e);
     fail(/memory|alloc|RangeError|bad_alloc/i.test(e.message) ? '기기의 메모리가 부족합니다. 인식 방식을 "빠르게"로 바꾼 뒤 다시 받아써 보세요.' : '받아쓰기를 끝내지 못했습니다. ' + e.message);
   }
 }
-$('stop').onclick = () => { job++; eng?.pool.forEach(w => w.kill()); eng = null; done(); draw(); };
+$('stop').onclick = () => { job++; loading.forEach(w => w.kill()); eng?.pool.forEach(w => w.kill()); eng = null; done(); draw(); };
 
 const Ctx = self.OfflineAudioContext || self.webkitOfflineAudioContext;
 async function decode(buf) {
@@ -338,12 +331,12 @@ function attach(blob) { if (url) URL.revokeObjectURL(url); au.src = url = URL.cr
 async function load(file, own) {
   if (!file) return;
   if (rec) return fail('녹음 중입니다. 녹음을 끝내거나 취소한 뒤 파일을 열어 주세요.');
-  const me = ++job; if (busy) { eng?.pool.forEach(w => w.kill()); eng = null; }
+  const me = ++job; if (busy) { loading.forEach(w => w.kill()); eng?.pool.forEach(w => w.kill()); eng = null; }
   au.pause(); fail(); show('녹음파일을 읽는 중', 0);
   let a, sound = file; try { try { a = await decode(await file.arrayBuffer()); } catch { a = await decodeAmr(await file.arrayBuffer()); sound = wav(a); } if (own) sound = wav(a); if (!a.length) throw 0; }
   catch { if (me === job) { done(); fail(`"${file.name}" 파일을 읽을 수 없습니다. MP3, M4A, WAV 파일로 바꿔서 다시 열어 주세요.`); } return; }
   if (me !== job) return;
-  pcm = a; peaks = measure(a); S = { name: file.name, dur: a.length / SR, segs: [], names: [], sample: false };
+  source = file; pcm = a; peaks = measure(a); S = { name: file.name, dur: a.length / SR, segs: [], names: [], sample: false };
   $('name').textContent = file.name; $('find').value = ''; attach(sound); run();
 }
 // Android greys out recordings whose type it does not know, so let it list every file.
@@ -472,13 +465,32 @@ async function keep(b, make) {
   } catch (e) { console.error(e); fail('파일을 만들지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'); }
   finally { b.disabled = false; b.textContent = label; if (!$('err').hidden) $('err').scrollIntoView({ block: 'center' }); }
 }
+// Opens the phone's share sheet, where Google Drive is one of the choices.
+let parcel = null;
+try { $('send').hidden = !navigator.canShare?.({ files: [new File(['a'], 'a.txt', { type: 'text/plain' })] }); } catch {}
+$('send').onclick = async () => {
+  const b = $('send'); if (!S.segs.length) return fail('보낼 글이 아직 없습니다.');
+  fail(); b.disabled = true; b.textContent = '준비 중';
+  try {
+    const key = JSON.stringify([S.name, S.names, S.segs.map(g => [g.k, g.text])]);
+    if (parcel?.key !== key) {
+      const f = await makePdf(), base = f.filename.replace(/\.pdf$/, '');
+      const files = [new File([f.data], f.filename, { type: 'application/pdf' }), new File(['\ufeff' + asText()], base + '.txt', { type: 'text/plain' })];
+      const all = source && !S.sample ? [...files, new File([source], source.name, { type: source.type || 'audio/mpeg' })] : files;
+      parcel = { key, files: navigator.canShare({ files: all }) ? all : files, left: all.length > files.length && !navigator.canShare({ files: all }) };
+    }
+    await navigator.share({ files: parcel.files });
+    if (parcel.left) fail('이 형식의 녹음파일은 함께 보낼 수 없어 PDF와 TXT만 보냈습니다.');
+  } catch (e) { if (e.name !== 'AbortError') { console.error(e); fail(e.name === 'NotAllowedError' ? '보낼 준비가 끝났습니다. 버튼을 한 번 더 눌러 주세요.' : '보내지 못했습니다. PDF 저장을 이용해 주세요.'); } }
+  finally { b.disabled = false; b.textContent = '드라이브로 보내기'; }
+};
 $('pdf').onclick = () => keep($('pdf'), makePdf);
 $('txt').onclick = () => keep($('txt'), () => ({ filename: (S.name.replace(/\.[^.]+$/, '') || '받아쓰기') + '.txt', data: '\ufeff' + asText() }));
 
 rtx('readonly', s => s.getAll()).then(async rows => {
   if (rec || kept || !rows || rows.length < 2) return;
   kept = asFile(rows); shelf();
-  if (S.name === kept.file.name && !pcm) try { const me = job, a = await decode(await kept.file.arrayBuffer()); if (me === job && !rec) { pcm = a; peaks = measure(a); S.dur = a.length / SR; $('name').textContent = S.name; attach(wav(a)); done(); tick(); } } catch (e) { console.error(e); }
+  if (S.name === kept.file.name && !pcm) try { const me = job, a = await decode(await kept.file.arrayBuffer()); if (me === job && !rec) { source = kept.file; pcm = a; peaks = measure(a); S.dur = a.length / SR; $('name').textContent = S.name; attach(wav(a)); done(); tick(); } } catch (e) { console.error(e); }
 });
 
 /* ---------- start: last transcript, or the sample ---------- */
