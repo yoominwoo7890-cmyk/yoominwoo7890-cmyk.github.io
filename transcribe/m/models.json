@@ -432,16 +432,18 @@
   },
   "big": {
    "onnx/encoder_model_quantized.onnx": {
-    "size": 92324809,
-    "packed": 61462138,
+    "size": 92284367,
+    "packed": 61460009,
     "parts": [
      [
-      "small-encoder-0.wasm",
-      31000000
+      "small2-encoder-0.wasm",
+      31000000,
+      31000040
      ],
      [
-      "small-encoder-1.wasm",
-      30462138
+      "small2-encoder-1.wasm",
+      30460009,
+      30460049
      ]
     ]
    },
@@ -451,19 +453,23 @@
     "parts": [
      [
       "small-decoder-0.wasm",
-      31000000
+      31000000,
+      31000040
      ],
      [
       "small-decoder-1.wasm",
-      31000000
+      31000000,
+      31000040
      ],
      [
       "small-decoder-2.wasm",
-      31000000
+      31000000,
+      31000040
      ],
      [
       "small-decoder-3.wasm",
-      14203936
+      14203936,
+      14203976
      ]
     ]
    }
@@ -619,7 +625,7 @@
      50361,
      50362
     ],
-    "transformers_version": "4.38.2",
+    "transformers_version": "4.33.0.dev0",
     "use_cache": true,
     "use_weighted_layer_sum": false,
     "vocab_size": 51865
@@ -778,11 +784,10 @@
      "<|yo|>": 50325,
      "<|zh|>": 50260
     },
-    "max_initial_timestamp_index": 50,
+    "max_initial_timestamp_index": 1,
     "max_length": 448,
     "no_timestamps_token_id": 50363,
     "pad_token_id": 50257,
-    "prev_sot_token_id": 50361,
     "return_timestamps": false,
     "suppress_tokens": [
      1,
@@ -878,8 +883,7 @@
      "transcribe": 50359,
      "translate": 50358
     },
-    "transformers_version": "4.38.2",
-    "trust_remote_code": false
+    "transformers_version": "4.33.0.dev0"
    },
    "preprocessor_config.json": {
     "chunk_length": 30,
@@ -898,26 +902,29 @@
   },
   "big": {
    "onnx/encoder_model_quantized.onnx": {
-    "size": 23201297,
-    "packed": 15148340,
+    "size": 23169384,
+    "packed": 15480008,
     "parts": [
      [
-      "base-encoder-0.wasm",
-      15148340
+      "fast-encoder-0.wasm",
+      15480008,
+      15480048
      ]
     ]
    },
    "onnx/decoder_model_merged_quantized.onnx": {
-    "size": 53693315,
-    "packed": 36888603,
+    "size": 53707539,
+    "packed": 36884932,
     "parts": [
      [
-      "base-decoder-0.wasm",
-      31000000
+      "fast-decoder-0.wasm",
+      31000000,
+      31000040
      ],
      [
-      "base-decoder-1.wasm",
-      5888603
+      "fast-decoder-1.wasm",
+      5884932,
+      5884971
      ]
     ]
    }
@@ -13918,7 +13925,8 @@
   "parts": [
    [
     "voice-print-0.wasm",
-    13429910
+    13429910,
+    13429950
    ]
   ]
  }
