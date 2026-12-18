@@ -1,0 +1,8 @@
+Whisper small / base (OpenAI), ONNX conversions from npm sts-whisper-small 1.0.0 and tempest-whisper-base 1.0.0: Apache-2.0
+CAM++ speaker verification model (3D-Speaker, iic/speech_campplus_sv_zh-cn_16k-common), from npm ptmaker-voiceprint-campplus 1.0.0, input renamed: Apache-2.0
+Transformers.js 4.3.2 (Hugging Face): Apache-2.0
+ONNX Runtime Web 1.31.0-dev.20260914 (Microsoft): MIT
+The model weights are gzip-compressed (otherwise unchanged) and stored in the data sections of the .wasm files in m/, split into parts. m/models.json lists the parts.
+jsPDF 4.2.1: MIT
+Pretendard 1.3.9 (Kil Hyung-jin), reduced to Korean, Latin, kana and punctuation: SIL Open Font License 1.1, https://openfontlicense.org
+@audio/decode-amr 1.3.1 (opencore-amr): Apache-2.0. @audio/decode-mp4 1.3.1, import path changed: MIT
