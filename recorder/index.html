@@ -53,8 +53,8 @@ details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;m
 </main>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script type="module">
-// 클라이언트 ID는 공개해도 되는 값입니다. 여기에 넣어 두면 기기마다 설정하지 않아도 됩니다.
-const CLIENT_ID = '';
+// 클라이언트 ID는 공개해도 되는 값입니다. 여기에 넣어 두어 기기마다 설정하지 않아도 됩니다. 비워 두면 화면에 처음 설정이 나옵니다.
+const CLIENT_ID = '595835236985-u39et2n0fceqofbcqpj8ejjptjf7c3fu.apps.googleusercontent.com';
 const FOLDER = '녹음 올리기', SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/';
 const $ = id => document.getElementById(id), cv = $('wave');
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
