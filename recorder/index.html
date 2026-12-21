@@ -48,14 +48,14 @@ details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;m
     </ol>
     <label>클라이언트 ID<input id="cid" autocomplete="off" spellcheck="false" placeholder="1234-abcd.apps.googleusercontent.com"></label><button id="keep">저장</button>
   </details>
-  <p class="dim">녹음은 내 드라이브의 <b>녹음 올리기</b> 폴더에 저장됩니다. 이 앱은 자기가 올린 파일만 볼 수 있습니다. 올라가기 전까지 녹음은 이 기기에 보관되고, 올라간 것을 확인한 뒤에 지워집니다.</p>
+  <p class="dim">녹음은 내 드라이브의 <b>녹음 받아쓰기</b> 폴더에 저장됩니다. 이 앱은 자기가 올린 파일만 볼 수 있습니다. 올라가기 전까지 녹음은 이 기기에 보관되고, 올라간 것을 확인한 뒤에 지워집니다.</p>
   <p class="dim"><a href="privacy.html">개인정보처리방침</a></p>
 </main>
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script type="module">
 // 클라이언트 ID는 공개해도 되는 값입니다. 여기에 넣어 두어 기기마다 설정하지 않아도 됩니다. 비워 두면 화면에 처음 설정이 나옵니다.
 const CLIENT_ID = '595835236985-u39et2n0fceqofbcqpj8ejjptjf7c3fu.apps.googleusercontent.com';
-const FOLDER = '녹음 올리기', SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/';
+const FOLDER = '녹음 받아쓰기', SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/';
 const $ = id => document.getElementById(id), cv = $('wave');
 const ls = { get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
 const cid = () => CLIENT_ID || ls.get('rec.cid');
@@ -98,11 +98,12 @@ async function connected() {
   const u = (await (await api('drive/v3/about?fields=user(emailAddress)')).json()).user?.emailAddress || '';
   if (ls.get('rec.mail') !== u) { ls.set('rec.mail', u); ls.set('rec.dir', ''); }
 }
+// 앱은 자기가 만든 폴더만 볼 수 있습니다(drive.file). 그 폴더들 가운데 '녹음 받아쓰기'를 먼저 고르므로,
+// 앱이 만든 폴더의 이름을 '녹음 받아쓰기'로 바꿔도 계속 그 폴더에 올립니다.
 async function folder() {
-  const id = ls.get('rec.dir');
-  if (id) try { if (!(await (await api(`drive/v3/files/${id}?fields=trashed`)).json()).trashed) return id; } catch (e) { if (e.status !== 404) throw e; }
-  const q = encodeURIComponent(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-  let f = (await (await api(`drive/v3/files?q=${q}&fields=files(id)`)).json()).files[0];
+  const q = encodeURIComponent("mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const all = (await (await api(`drive/v3/files?q=${q}&orderBy=createdTime&fields=files(id,name)`)).json()).files || [];
+  let f = all.find(x => x.name === FOLDER) || all.find(x => x.id === ls.get('rec.dir')) || all[0];
   f ??= await (await api('drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) })).json();
   ls.set('rec.dir', f.id); return f.id;
 }
@@ -167,7 +168,8 @@ async function start() {
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
   catch (e) { return fail(e.name === 'NotAllowedError' ? '마이크 사용이 막혀 있습니다. 주소창 왼쪽의 설정 아이콘에서 마이크를 허용해 주세요.' : '마이크를 켜지 못했습니다. 다른 앱이 마이크를 쓰고 있는지 확인해 주세요.'); }
   finally { $('go').disabled = false; }
-  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '', m = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 });
+  const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '', m = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: 64000 });
+  if (!/mp4/.test(m.mimeType || type)) fail('이 브라우저는 m4a 녹음을 지원하지 않아 webm으로 저장합니다. 크롬을 최신 버전으로 업데이트해 주세요.');
   const d = new Date(), base = (m.mimeType || type || 'audio/webm').split(';')[0], it = { id: +d, type: base, dur: 0, state: 'rec', ext: /mp4/.test(base) ? '.m4a' : '.webm', stamp: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}` };
   it.name = '녹음 ' + it.stamp + it.ext;
   const R = rec = { m, it, stream, lv: [], ms: 0, at: performance.now(), keep: true, jobs: [] };
